@@ -141,7 +141,10 @@ dialog h3{margin:0 0 12px}
  </section>
  <section class="pane">
   <div class="bar"><b>Preview</b><span style="font-size:12px;color:var(--mut);font-weight:700">live · auto-compiles as you type</span>
-  <div class="sp" style="flex:1"></div><button class="chip" id="zoomOut">A−</button><button class="chip" id="zoomIn">A+</button></div>
+  <div class="sp" style="flex:1"></div>
+  <button class="chip" id="btnCompile" style="display:none">▶ Compile</button>
+  <button class="chip" id="btnAuto" title="Toggle auto-compile">⚡ Auto-compile: On</button>
+  <button class="chip" id="zoomOut">A−</button><button class="chip" id="zoomIn">A+</button></div>
   <div id="preview"></div>
  </section>
 </main>
@@ -597,6 +600,14 @@ function splitItems(buf){
  return parts.map(x=>x.trim()).filter(Boolean);
 }
 let lastLineCount=0,compileTimer=null;
+let autoCompile=localStorage.getItem('texstudio-autocompile')!=='0';
+function renderAutoBtn(){
+ const b=document.getElementById('btnAuto'),c=document.getElementById('btnCompile');
+ if(!b)return;
+ b.textContent=autoCompile?'⚡ Auto-compile: On':'⚡ Auto-compile: Off';
+ b.style.background=autoCompile?'linear-gradient(135deg,var(--acc),#f97316)':'';
+ b.style.color=autoCompile?'#1c1206':'';
+ c.style.display=autoCompile?'none':''}
 function update(){
  const n=code.value.split('\n').length;
  if(n!==lastLineCount){lastLineCount=n;
@@ -605,7 +616,7 @@ function update(){
  document.getElementById('stWords').textContent=(code.value.match(/\S+/g)||[]).length+' words';
  document.getElementById('stChars').textContent=code.value.length+' chars';
  clearTimeout(compileTimer);
- compileTimer=setTimeout(()=>{if(window.katex)compile();else update()},320);
+ if(autoCompile)compileTimer=setTimeout(()=>{if(window.katex)compile();else update()},320);
 }
 function updateNow(){clearTimeout(compileTimer);update();
  if(window.katex)compile()}
