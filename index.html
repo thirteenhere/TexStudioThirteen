@@ -107,6 +107,11 @@ dialog h3{margin:0 0 12px}
  <div class="dhead"><b>🗂️ Project files</b><button id="drawerClose">✕</button></div>
  <div id="fileList"></div>
  <button id="newProject" class="primary" style="width:100%;margin-top:10px">＋ New project</button>
+ <div class="dhead" style="margin-top:18px"><b>📁 Project folder</b></div>
+ <p class="dnote" id="folderNote">Images & files for the current project. Insert into document with one tap.</p>
+ <div id="assetList"></div>
+ <button id="addAsset" style="width:100%;margin-top:8px">🖼️ Add image / file</button>
+ <input type="file" id="assetFile" accept="image/*,.tex,.txt,.bib" multiple hidden>
  <div class="dhead" style="margin-top:18px"><b>⚙️ Autosave</b></div>
  <label class="drow">Save every
   <select id="autosaveSel">
@@ -257,7 +262,39 @@ function renderFiles(){
    code.value=projects[cur].tex;save();renderTabs();renderFiles();update()});
   row.onclick=()=>{save();cur=i;code.value=projects[cur].tex;renderTabs();renderFiles();update()};
   fileList.appendChild(row)})}
-document.getElementById('btnFiles').onclick=()=>{renderFiles();drawer.classList.add('open')};
+function renderAssets(){
+ const box=document.getElementById('assetList');if(!box)return;
+ const assets=projects[cur].assets||[];
+ document.getElementById('folderNote').textContent=
+  '📁 '+projects[cur].name+' / — '+assets.length+' file'+(assets.length===1?'':'s');
+ box.innerHTML=assets.length?'':'<p class="dnote">Folder is empty. Add an image, then tap Insert.</p>';
+ assets.forEach((a,i)=>{
+  const row=document.createElement('div');row.className='frow';
+  row.innerHTML=(a.data.startsWith('data:image')?
+   `<img src="${a.data}" style="width:44px;height:44px;object-fit:cover;border-radius:10px">`:'📄')+
+   `<div class="fn">${a.name}<small>${(a.data.length/1365).toFixed(0)} KB</small></div>`;
+  const ins=document.createElement('button');ins.textContent='Insert';
+  ins.onclick=()=>{insert('\\includegraphics[width=0.8\\textwidth]{'+a.name+'}');
+   drawer.classList.remove('open')};
+  const del=document.createElement('button');del.textContent='🗑️';
+  del.onclick=()=>{if(confirm('Remove '+a.name+' from folder?')){
+   projects[cur].assets.splice(i,1);save();renderAssets();update()}};
+  row.append(ins,del);box.appendChild(row)})}
+document.getElementById('addAsset').onclick=()=>document.getElementById('assetFile').click();
+document.getElementById('assetFile').onchange=e=>{
+ const files=[...e.target.files];if(!files.length)return;
+ projects[cur].assets=projects[cur].assets||[];
+ let done=0;
+ for(const f of files){
+  if(f.size>2.5*1024*1024){alert(f.name+' is over 2.5 MB — browser storage limit. Compress it first.');done++;continue}
+  const r=new FileReader();
+  r.onload=()=>{projects[cur].assets.push({name:f.name,data:r.result});
+   if(++done===files.length){try{save()}catch(err){alert('Storage full — remove some images.')}
+    renderAssets();update()}};
+  r.readAsDataURL(f)}
+ e.target.value=''};
+document.getElementById('chipImage').onclick=()=>{renderFiles();renderAssets();drawer.classList.add('open')};
+document.getElementById('btnFiles').onclick=()=>{renderFiles();renderAssets();drawer.classList.add('open')};
 document.getElementById('drawerClose').onclick=()=>drawer.classList.remove('open');
 document.getElementById('newProject').onclick=()=>{save();
  projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
@@ -352,7 +389,38 @@ function renderFiles(){
    code.value=projects[cur].tex;save();renderTabs();renderFiles();update()});
   row.onclick=()=>{save();cur=i;code.value=projects[cur].tex;renderTabs();renderFiles();update()};
   fileList.appendChild(row)})}
-document.getElementById('btnFiles').onclick=()=>{renderFiles();drawer.classList.add('open')};
+function renderAssets(){
+ const box=document.getElementById('assetList');if(!box)return;
+ const assets=projects[cur].assets||[];
+ document.getElementById('folderNote').textContent=
+  '📁 '+projects[cur].name+' / — '+assets.length+' file'+(assets.length===1?'':'s');
+ box.innerHTML=assets.length?'':'<p class="dnote">Folder is empty. Add an image, then tap Insert.</p>';
+ assets.forEach((a,i)=>{
+  const row=document.createElement('div');row.className='frow';
+  row.innerHTML=(a.data.startsWith('data:image')?
+   `<img src="${a.data}" style="width:44px;height:44px;object-fit:cover;border-radius:10px">`:'📄')+
+   `<div class="fn">${a.name}<small>${(a.data.length/1365).toFixed(0)} KB</small></div>`;
+  const ins=document.createElement('button');ins.textContent='Insert';
+  ins.onclick=()=>{insert('\\includegraphics[width=0.8\\textwidth]{'+a.name+'}');
+   drawer.classList.remove('open')};
+  const del=document.createElement('button');del.textContent='🗑️';
+  del.onclick=()=>{if(confirm('Remove '+a.name+' from folder?')){
+   projects[cur].assets.splice(i,1);save();renderAssets();update()}};
+  row.append(ins,del);box.appendChild(row)})}
+document.getElementById('addAsset').onclick=()=>document.getElementById('assetFile').click();
+document.getElementById('assetFile').onchange=e=>{
+ const files=[...e.target.files];if(!files.length)return;
+ projects[cur].assets=projects[cur].assets||[];
+ let done=0;
+ for(const f of files){
+  if(f.size>2.5*1024*1024){alert(f.name+' is over 2.5 MB — browser storage limit. Compress it first.');done++;continue}
+  const r=new FileReader();
+  r.onload=()=>{projects[cur].assets.push({name:f.name,data:r.result});
+   if(++done===files.length){try{save()}catch(err){alert('Storage full — remove some images.')}
+    renderAssets();update()}};
+  r.readAsDataURL(f)}
+ e.target.value=''};
+document.getElementById('btnFiles').onclick=()=>{renderFiles();renderAssets();drawer.classList.add('open')};
 document.getElementById('drawerClose').onclick=()=>drawer.classList.remove('open');
 document.getElementById('newProject').onclick=()=>{save();
  projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
@@ -425,11 +493,26 @@ code.value=projects[cur].tex;save();renderTabs();update()};
  tabs.appendChild(add)}
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 function inline(s){
+ const maths=[];
+ s=s.replace(/\$\$([^$]*)\$\$|\$([^$]+)\$/g,(m,disp,inl)=>{
+  maths.push({tex:disp??inl,disp:disp!==undefined});return '@@MATH'+(maths.length-1)+'@@'});
  s=esc(s);
  s=s.replace(/\\textbf\{([^}]*)\}/g,'<b>$1</b>').replace(/\\textit\{([^}]*)\}/g,'<i>$1</i>')
     .replace(/\\emph\{([^}]*)\}/g,'<i>$1</i>').replace(/\\underline\{([^}]*)\}/g,'<u>$1</u>')
-    .replace(/\\(section|subsection|chapter|paragraph)\{([^}]*)\}/g,'<b>$2</b>').replace(/\\(title|author|date)\{[^}]*\}/g,'').replace(/\\(maketitle|tableofcontents|newpage|clearpage|noindent|centering)/g,'').replace(/``/g,'“').replace(/''/g,'”').replace(/\\text\{([^}]*)\}/g,'$1').replace(/\\(usepackage|documentclass|geometry|setlength)(\[[^\]]*\])?\{[^}]*\}/g,'').replace(/\\%/g,'%').replace(/\\\\/g,'<br>').replace(/\\,/g,' ').replace(/\\qquad/g,'&emsp;&emsp;').replace(/\\quad/g,'&emsp;');
- s=s.replace(/\$([^$]+)\$/g,(m,tex)=>{try{return katex.renderToString(tex,{throwOnError:false})}
+    .replace(/\\(section|subsection|chapter|paragraph)\*?\{([^}]*)\}/g,'<b>$2</b>')
+    .replace(/\\(title|author|date)\{[^}]*\}/g,'')
+    .replace(/\\(maketitle|tableofcontents|newpage|clearpage|noindent|centering)/g,'')
+    .replace(/``/g,'“').replace(/''/g,'”')
+    .replace(/\\text\{([^}]*)\}/g,'$1')
+    .replace(/\\(usepackage|documentclass|geometry|setlength)(\[[^\]]*\])?\{[^}]*\}/g,'')
+    .replace(/\\includegraphics(\[[^\]]*\])?\{([^}]*)\}/g,(m,opt,name)=>{
+      const a=(projects[cur].assets||[]).find(x=>x.name===name);
+      return a?`<img src="${a.data}" alt="${name}" style="max-width:100%;display:block;margin:10px auto;border-radius:8px">`
+              :`<span class="err">🖼️ image not in project folder: ${name}</span>`})
+    .replace(/\\%/g,'%').replace(/\\\\/g,'<br>').replace(/\\,/g,' ')
+    .replace(/\\qquad/g,'&emsp;&emsp;').replace(/\\quad/g,'&emsp;');
+ s=s.replace(/@@MATH(\d+)@@/g,(m,i)=>{const{tex,disp}=maths[+i];
+  try{return katex.renderToString(tex,{displayMode:disp,throwOnError:false})}
   catch(e){return '<span class="err">'+esc(tex)+'</span>'}});
  return s}
 function compile(){
@@ -566,7 +649,38 @@ function renderFiles(){
    code.value=projects[cur].tex;save();renderTabs();renderFiles();update()});
   row.onclick=()=>{save();cur=i;code.value=projects[cur].tex;renderTabs();renderFiles();update()};
   fileList.appendChild(row)})}
-document.getElementById('btnFiles').onclick=()=>{renderFiles();drawer.classList.add('open')};
+function renderAssets(){
+ const box=document.getElementById('assetList');if(!box)return;
+ const assets=projects[cur].assets||[];
+ document.getElementById('folderNote').textContent=
+  '📁 '+projects[cur].name+' / — '+assets.length+' file'+(assets.length===1?'':'s');
+ box.innerHTML=assets.length?'':'<p class="dnote">Folder is empty. Add an image, then tap Insert.</p>';
+ assets.forEach((a,i)=>{
+  const row=document.createElement('div');row.className='frow';
+  row.innerHTML=(a.data.startsWith('data:image')?
+   `<img src="${a.data}" style="width:44px;height:44px;object-fit:cover;border-radius:10px">`:'📄')+
+   `<div class="fn">${a.name}<small>${(a.data.length/1365).toFixed(0)} KB</small></div>`;
+  const ins=document.createElement('button');ins.textContent='Insert';
+  ins.onclick=()=>{insert('\\includegraphics[width=0.8\\textwidth]{'+a.name+'}');
+   drawer.classList.remove('open')};
+  const del=document.createElement('button');del.textContent='🗑️';
+  del.onclick=()=>{if(confirm('Remove '+a.name+' from folder?')){
+   projects[cur].assets.splice(i,1);save();renderAssets();update()}};
+  row.append(ins,del);box.appendChild(row)})}
+document.getElementById('addAsset').onclick=()=>document.getElementById('assetFile').click();
+document.getElementById('assetFile').onchange=e=>{
+ const files=[...e.target.files];if(!files.length)return;
+ projects[cur].assets=projects[cur].assets||[];
+ let done=0;
+ for(const f of files){
+  if(f.size>2.5*1024*1024){alert(f.name+' is over 2.5 MB — browser storage limit. Compress it first.');done++;continue}
+  const r=new FileReader();
+  r.onload=()=>{projects[cur].assets.push({name:f.name,data:r.result});
+   if(++done===files.length){try{save()}catch(err){alert('Storage full — remove some images.')}
+    renderAssets();update()}};
+  r.readAsDataURL(f)}
+ e.target.value=''};
+document.getElementById('btnFiles').onclick=()=>{renderFiles();renderAssets();drawer.classList.add('open')};
 document.getElementById('drawerClose').onclick=()=>drawer.classList.remove('open');
 document.getElementById('newProject').onclick=()=>{save();
  projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
@@ -670,7 +784,38 @@ function renderFiles(){
    code.value=projects[cur].tex;save();renderTabs();renderFiles();update()});
   row.onclick=()=>{save();cur=i;code.value=projects[cur].tex;renderTabs();renderFiles();update()};
   fileList.appendChild(row)})}
-document.getElementById('btnFiles').onclick=()=>{renderFiles();drawer.classList.add('open')};
+function renderAssets(){
+ const box=document.getElementById('assetList');if(!box)return;
+ const assets=projects[cur].assets||[];
+ document.getElementById('folderNote').textContent=
+  '📁 '+projects[cur].name+' / — '+assets.length+' file'+(assets.length===1?'':'s');
+ box.innerHTML=assets.length?'':'<p class="dnote">Folder is empty. Add an image, then tap Insert.</p>';
+ assets.forEach((a,i)=>{
+  const row=document.createElement('div');row.className='frow';
+  row.innerHTML=(a.data.startsWith('data:image')?
+   `<img src="${a.data}" style="width:44px;height:44px;object-fit:cover;border-radius:10px">`:'📄')+
+   `<div class="fn">${a.name}<small>${(a.data.length/1365).toFixed(0)} KB</small></div>`;
+  const ins=document.createElement('button');ins.textContent='Insert';
+  ins.onclick=()=>{insert('\\includegraphics[width=0.8\\textwidth]{'+a.name+'}');
+   drawer.classList.remove('open')};
+  const del=document.createElement('button');del.textContent='🗑️';
+  del.onclick=()=>{if(confirm('Remove '+a.name+' from folder?')){
+   projects[cur].assets.splice(i,1);save();renderAssets();update()}};
+  row.append(ins,del);box.appendChild(row)})}
+document.getElementById('addAsset').onclick=()=>document.getElementById('assetFile').click();
+document.getElementById('assetFile').onchange=e=>{
+ const files=[...e.target.files];if(!files.length)return;
+ projects[cur].assets=projects[cur].assets||[];
+ let done=0;
+ for(const f of files){
+  if(f.size>2.5*1024*1024){alert(f.name+' is over 2.5 MB — browser storage limit. Compress it first.');done++;continue}
+  const r=new FileReader();
+  r.onload=()=>{projects[cur].assets.push({name:f.name,data:r.result});
+   if(++done===files.length){try{save()}catch(err){alert('Storage full — remove some images.')}
+    renderAssets();update()}};
+  r.readAsDataURL(f)}
+ e.target.value=''};
+document.getElementById('btnFiles').onclick=()=>{renderFiles();renderAssets();drawer.classList.add('open')};
 document.getElementById('drawerClose').onclick=()=>drawer.classList.remove('open');
 document.getElementById('newProject').onclick=()=>{save();
  projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
