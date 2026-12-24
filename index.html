@@ -20,7 +20,7 @@ button:active{transform:scale(.96)}
 button.primary{background:linear-gradient(135deg,var(--acc),#f97316);color:#1c1206;border:0;font-weight:900}
 #tabs{display:flex;gap:6px;padding:8px 12px 0;overflow-x:auto;scrollbar-width:none}
 #tabs::-webkit-scrollbar{display:none}
-.tab{white-space:nowrap;padding:8px 14px;border-radius:12px 12px 0 0;background:var(--panel);border:1px solid var(--line);
+.tab{white-space:nowrap;touch-action:manipulation;cursor:pointer;padding:8px 14px;border-radius:12px 12px 0 0;background:var(--panel);border:1px solid var(--line);
  border-bottom:0;color:var(--mut);font-weight:750;font-size:13px;cursor:pointer}
 .tab.on{background:var(--panel2);color:var(--ink);border-top:2px solid var(--acc)}
 main{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0}
@@ -31,10 +31,10 @@ main{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0}
 .bar b{font-size:12px;letter-spacing:1.2px;color:var(--mut);text-transform:uppercase;margin-right:2px}
 .chip{flex:0 0 auto;padding:6px 10px;font-size:12.5px;border-radius:999px}
 #editorWrap{flex:1;display:flex;min-height:0;background:#0a0e16}
-#lines{padding:14px 8px;text-align:right;color:#4b5872;font:13px/1.65 ui-monospace,Menlo,monospace;
+#lines{padding:14px 8px;font-size:16px;text-align:right;color:#4b5872;font:16px/1.65 ui-monospace,Menlo,monospace;
  overflow:hidden;min-width:44px;border-right:1px solid var(--line);user-select:none}
 #code{flex:1;resize:none;border:0;outline:0;background:transparent;color:#dbe7ff;padding:14px;
- font:13.5px/1.65 ui-monospace,Menlo,Consolas,monospace;tab-size:2;white-space:pre}
+ font:16px/1.65 ui-monospace,Menlo,Consolas,monospace;tab-size:2;white-space:pre;touch-action:manipulation}
 #preview{flex:1;overflow-y:auto;background:#f7f5ef;color:#1a1a22;padding:26px 30px;
  font-family:Georgia,'Times New Roman',serif;font-size:16.5px;line-height:1.65}
 #preview h1{font-size:27px;text-align:center;margin:.4em 0}
@@ -65,8 +65,8 @@ dialog h3{margin:0 0 12px}
 #findCount{font-size:12.5px;color:var(--mut);font-weight:750}
 #drawer{position:fixed;top:0;left:0;bottom:0;width:min(86vw,330px);z-index:20;background:var(--panel2);
  border-right:1px solid var(--line);padding:16px;transform:translateX(-105%);transition:transform .25s;
- overflow-y:auto;box-shadow:20px 0 50px rgba(0,0,0,.45)}
-#drawer.open{transform:none}
+ overflow-y:auto;box-shadow:20px 0 50px rgba(0,0,0,.45);visibility:hidden;pointer-events:none}
+#drawer.open{transform:none;visibility:visible;pointer-events:auto}
 .dhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .frow{display:flex;align-items:center;gap:7px;padding:11px;border:1px solid var(--line);border-radius:14px;
  margin:8px 0;background:var(--panel);cursor:pointer}
@@ -596,14 +596,19 @@ function splitItems(buf){
  if(started)parts.push(cur);
  return parts.map(x=>x.trim()).filter(Boolean);
 }
+let lastLineCount=0,compileTimer=null;
 function update(){
  const n=code.value.split('\n').length;
- lines.innerHTML=Array.from({length:n},(_,i)=>i+1).join('<br>');
+ if(n!==lastLineCount){lastLineCount=n;
+  lines.innerHTML=Array.from({length:n},(_,i)=>i+1).join('<br>')}
  lines.scrollTop=code.scrollTop;
  document.getElementById('stWords').textContent=(code.value.match(/\S+/g)||[]).length+' words';
  document.getElementById('stChars').textContent=code.value.length+' chars';
- if(window.katex)compile();else setTimeout(update,300);
+ clearTimeout(compileTimer);
+ compileTimer=setTimeout(()=>{if(window.katex)compile();else update()},320);
 }
+function updateNow(){clearTimeout(compileTimer);update();
+ if(window.katex)compile()}
 let saveTimer;
 code.addEventListener('input',()=>{update();clearTimeout(saveTimer);saveTimer=setTimeout(save,600)});
 code.addEventListener('scroll',()=>lines.scrollTop=code.scrollTop);
