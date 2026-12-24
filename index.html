@@ -234,12 +234,17 @@ Hello, LaTeX!
 const SYMBOLS=['α','β','γ','δ','ε','θ','λ','μ','π','σ','φ','ω','Γ','Δ','Σ','Ω','∞','∑','∏','∫','√','∂','∇','±','×','÷','≤','≥','≠','≈','→','←','↔','⇒','∈','∉','⊂','∪','∩','∀','∃','∅','°','′','″','½','¼','¾'];
 const LATEX_SYM={'α':'\\alpha','β':'\\beta','γ':'\\gamma','δ':'\\delta','ε':'\\epsilon','θ':'\\theta','λ':'\\lambda','μ':'\\mu','π':'\\pi','σ':'\\sigma','φ':'\\phi','ω':'\\omega','Γ':'\\Gamma','Δ':'\\Delta','Σ':'\\Sigma','Ω':'\\Omega','∞':'\\infty','∑':'\\sum','∏':'\\prod','∫':'\\int','√':'\\sqrt{}','∂':'\\partial','∇':'\\nabla','±':'\\pm','×':'\\times','÷':'\\div','≤':'\\leq','≥':'\\geq','≠':'\\neq','≈':'\\approx','→':'\\to','←':'\\leftarrow','↔':'\\leftrightarrow','⇒':'\\Rightarrow','∈':'\\in','∉':'\\notin','⊂':'\\subset','∪':'\\cup','∩':'\\cap','∀':'\\forall','∃':'\\exists','∅':'\\emptyset','°':'^\\circ','′':"'",'″':'""','½':'\\frac{1}{2}','¼':'\\frac{1}{4}','¾':'\\frac{3}{4}'};
 let projects=JSON.parse(localStorage.getItem('texstudio-projects')||'null');
+try{const savedAssets=JSON.parse(localStorage.getItem('texstudio-assets')||'[]');
+ if(projects)projects.forEach((p,i)=>{if(savedAssets[i])p.assets=savedAssets[i]})}catch(e){}
 if(!projects||!projects.length)projects=[{name:'Statistics notes',tex:TEMPLATES['Statistics notes'].tex}];
 let cur=0,zoom=16.5;
 const code=document.getElementById('code'),preview=document.getElementById('preview'),
  lines=document.getElementById('lines'),tabs=document.getElementById('tabs');
 function save(){projects[cur].tex=code.value;
- localStorage.setItem('texstudio-projects',JSON.stringify(projects));
+ try{localStorage.setItem('texstudio-projects',JSON.stringify(
+  projects.map(p=>({name:p.name,tex:p.tex}))));
+  localStorage.setItem('texstudio-assets',JSON.stringify(
+   projects.map(p=>p.assets||[])))}catch(e){}
  document.getElementById('stSaved').textContent='✓ autosaved '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})}
 function renderTabs(){tabs.innerHTML='';
  projects.forEach((p,i)=>{const t=document.createElement('div');t.className='tab'+(i===cur?' on':'');
@@ -307,7 +312,7 @@ let undoStack=[],redoStack=[],lastSnap=projects[cur].tex,snapTimer;
 function snapshot(){if(code.value===lastSnap)return;
  undoStack.push(lastSnap);if(undoStack.length>120)undoStack.shift();
  redoStack=[];lastSnap=code.value}
-code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,700)});
+code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,2500)});
 function doUndo(){snapshot();if(!undoStack.length)return;
  redoStack.push(code.value);code.value=undoStack.pop();lastSnap=code.value;update();save()}
 function doRedo(){if(!redoStack.length)return;
@@ -433,7 +438,7 @@ let undoStack=[],redoStack=[],lastSnap=projects[cur].tex,snapTimer;
 function snapshot(){if(code.value===lastSnap)return;
  undoStack.push(lastSnap);if(undoStack.length>120)undoStack.shift();
  redoStack=[];lastSnap=code.value}
-code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,700)});
+code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,2500)});
 function doUndo(){snapshot();if(!undoStack.length)return;
  redoStack.push(code.value);code.value=undoStack.pop();lastSnap=code.value;update();save()}
 function doRedo(){if(!redoStack.length)return;
@@ -495,6 +500,7 @@ autosaveSel.onchange=applyAutosave;applyAutosave();
 code.value=projects[cur].tex;save();renderTabs();update()};
  tabs.appendChild(add)}
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+const mathCache=new Map();
 function inline(s){
  const maths=[];
  s=s.replace(/\$\$([^$]*)\$\$|\$([^$]+)\$/g,(m,disp,inl)=>{
@@ -515,7 +521,10 @@ function inline(s){
     .replace(/\\%/g,'%').replace(/\\\\/g,'<br>').replace(/\\,/g,' ')
     .replace(/\\qquad/g,'&emsp;&emsp;').replace(/\\quad/g,'&emsp;');
  s=s.replace(/@@MATH(\d+)@@/g,(m,i)=>{const{tex,disp}=maths[+i];
-  try{return katex.renderToString(tex,{displayMode:disp,throwOnError:false})}
+  const key=(disp?'D':'I')+tex;
+  if(mathCache.has(key))return mathCache.get(key);
+  try{const out=katex.renderToString(tex,{displayMode:disp,throwOnError:false});
+   if(mathCache.size<4000)mathCache.set(key,out);return out}
   catch(e){return '<span class="err">'+esc(tex)+'</span>'}});
  return s}
 function compile(){
@@ -599,7 +608,7 @@ function splitItems(buf){
  if(started)parts.push(cur);
  return parts.map(x=>x.trim()).filter(Boolean);
 }
-let lastLineCount=0,compileTimer=null;
+let lastLineCount=0,compileTimer=null,countTimer=null;
 let autoCompile=localStorage.getItem('texstudio-autocompile')!=='0';
 function renderAutoBtn(){
  const b=document.getElementById('btnAuto'),c=document.getElementById('btnCompile');
@@ -613,10 +622,12 @@ function update(){
  if(n!==lastLineCount){lastLineCount=n;
   lines.innerHTML=Array.from({length:n},(_,i)=>i+1).join('<br>')}
  lines.scrollTop=code.scrollTop;
- document.getElementById('stWords').textContent=(code.value.match(/\S+/g)||[]).length+' words';
- document.getElementById('stChars').textContent=code.value.length+' chars';
+ clearTimeout(countTimer);
+ countTimer=setTimeout(()=>{
+  document.getElementById('stWords').textContent=(code.value.match(/\S+/g)||[]).length+' words';
+  document.getElementById('stChars').textContent=code.value.length+' chars'},900);
  clearTimeout(compileTimer);
- if(autoCompile)compileTimer=setTimeout(()=>{if(window.katex)compile();else update()},320);
+ if(autoCompile)compileTimer=setTimeout(()=>{if(window.katex)compile();else update()},code.value.length>20000?900:320);
 }
 function updateNow(){clearTimeout(compileTimer);update();
  if(window.katex)compile()}
@@ -706,7 +717,7 @@ let undoStack=[],redoStack=[],lastSnap=projects[cur].tex,snapTimer;
 function snapshot(){if(code.value===lastSnap)return;
  undoStack.push(lastSnap);if(undoStack.length>120)undoStack.shift();
  redoStack=[];lastSnap=code.value}
-code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,700)});
+code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,2500)});
 function doUndo(){snapshot();if(!undoStack.length)return;
  redoStack.push(code.value);code.value=undoStack.pop();lastSnap=code.value;update();save()}
 function doRedo(){if(!redoStack.length)return;
@@ -841,7 +852,7 @@ let undoStack=[],redoStack=[],lastSnap=projects[cur].tex,snapTimer;
 function snapshot(){if(code.value===lastSnap)return;
  undoStack.push(lastSnap);if(undoStack.length>120)undoStack.shift();
  redoStack=[];lastSnap=code.value}
-code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,700)});
+code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,2500)});
 function doUndo(){snapshot();if(!undoStack.length)return;
  redoStack.push(code.value);code.value=undoStack.pop();lastSnap=code.value;update();save()}
 function doRedo(){if(!redoStack.length)return;
