@@ -202,7 +202,7 @@ function inline(s){
  s=esc(s);
  s=s.replace(/\\textbf\{([^}]*)\}/g,'<b>$1</b>').replace(/\\textit\{([^}]*)\}/g,'<i>$1</i>')
     .replace(/\\emph\{([^}]*)\}/g,'<i>$1</i>').replace(/\\underline\{([^}]*)\}/g,'<u>$1</u>')
-    .replace(/\\%/g,'%').replace(/\\\\/g,'<br>').replace(/\\,/g,' ').replace(/\\qquad/g,'&emsp;&emsp;').replace(/\\quad/g,'&emsp;');
+    .replace(/\\(section|subsection|chapter|paragraph)\{([^}]*)\}/g,'<b>$2</b>').replace(/\\(title|author|date)\{[^}]*\}/g,'').replace(/\\(maketitle|tableofcontents|newpage|clearpage|noindent|centering)/g,'').replace(/\\%/g,'%').replace(/\\\\/g,'<br>').replace(/\\,/g,' ').replace(/\\qquad/g,'&emsp;&emsp;').replace(/\\quad/g,'&emsp;');
  s=s.replace(/\$([^$]+)\$/g,(m,tex)=>{try{return katex.renderToString(tex,{throwOnError:false})}
   catch(e){return '<span class="err">'+esc(tex)+'</span>'}});
  return s}
@@ -214,15 +214,18 @@ function compile(){
  let html='';
  if(title)html+='<h1>'+esc(title)+'</h1>';
  if(author)html+='<p class="author">'+esc(author)+'</p>';
- const linesArr=body.split('\n');let i=0;
+ const linesArr=body
+  .replace(/(^|\s)\/(section|subsection|chapter)\{/g,'$1\\$2{')
+  .replace(/\\(section|subsection|chapter)\{([^}]*)\}/g,'\n@@SEC:$1:$2@@\n')
+  .split('\n');let i=0;
  const dispMath=t=>{try{return '<p style="text-align:center">'+katex.renderToString(t,{displayMode:true,throwOnError:false})+'</p>'}
   catch(e){return '<p class="err">'+esc(t)+'</p>'}};
  while(i<linesArr.length){
   let p=linesArr[i].trim();i++;
   if(!p||p==='\\maketitle')continue;
   let m;
-  if(m=p.match(/^\\section\{([^}]*)\}/)){html+='<h2>'+esc(m[1])+'</h2>';continue}
-  if(m=p.match(/^\\subsection\{([^}]*)\}/)){html+='<h3>'+esc(m[1])+'</h3>';continue}
+  if(m=p.match(/^@@SEC:(section|subsection|chapter):(.*)@@$/)){
+   html+=(m[1]==='subsection'?'<h3>':'<h2>')+esc(m[2])+(m[1]==='subsection'?'</h3>':'</h2>');continue}
   if(p.startsWith('\\begin{abstract}')){let buf=p.replace('\\begin{abstract}','');
    while(!buf.includes('\\end{abstract}')&&i<linesArr.length)buf+=' '+linesArr[i++];
    html+='<p style="margin:0 2em"><b>Abstract.</b> '+inline(buf.replace('\\end{abstract}','').trim())+'</p>';continue}
