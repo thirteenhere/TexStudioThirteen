@@ -202,47 +202,90 @@ function inline(s){
  s=esc(s);
  s=s.replace(/\\textbf\{([^}]*)\}/g,'<b>$1</b>').replace(/\\textit\{([^}]*)\}/g,'<i>$1</i>')
     .replace(/\\emph\{([^}]*)\}/g,'<i>$1</i>').replace(/\\underline\{([^}]*)\}/g,'<u>$1</u>')
-    .replace(/\\(section|subsection|chapter|paragraph)\{([^}]*)\}/g,'<b>$2</b>').replace(/\\(title|author|date)\{[^}]*\}/g,'').replace(/\\(maketitle|tableofcontents|newpage|clearpage|noindent|centering)/g,'').replace(/\\%/g,'%').replace(/\\\\/g,'<br>').replace(/\\,/g,' ').replace(/\\qquad/g,'&emsp;&emsp;').replace(/\\quad/g,'&emsp;');
+    .replace(/\\(section|subsection|chapter|paragraph)\{([^}]*)\}/g,'<b>$2</b>').replace(/\\(title|author|date)\{[^}]*\}/g,'').replace(/\\(maketitle|tableofcontents|newpage|clearpage|noindent|centering)/g,'').replace(/``/g,'“').replace(/''/g,'”').replace(/\\text\{([^}]*)\}/g,'$1').replace(/\\(usepackage|documentclass|geometry|setlength)(\[[^\]]*\])?\{[^}]*\}/g,'').replace(/\\%/g,'%').replace(/\\\\/g,'<br>').replace(/\\,/g,' ').replace(/\\qquad/g,'&emsp;&emsp;').replace(/\\quad/g,'&emsp;');
  s=s.replace(/\$([^$]+)\$/g,(m,tex)=>{try{return katex.renderToString(tex,{throwOnError:false})}
   catch(e){return '<span class="err">'+esc(tex)+'</span>'}});
  return s}
 function compile(){
- let src=code.value;
- const title=(src.match(/\\title\{([^}]*)\}/)||[])[1];
- const author=(src.match(/\\author\{([^}]*)\}/)||[])[1];
+ let src=code.value.replace(/(^|[^\\])%.*$/gm,'$1');
+ const titleRaw=(src.match(/\\title\{((?:[^{}]|\{[^{}]*\})*)\}/)||[])[1];
+ const authorRaw=(src.match(/\\author\{((?:[^{}]|\{[^{}]*\})*)\}/)||[])[1];
  const body=(src.match(/\\begin\{document\}([\s\S]*?)\\end\{document\}/)||[])[1]??src;
  let html='';
- if(title)html+='<h1>'+esc(title)+'</h1>';
- if(author)html+='<p class="author">'+esc(author)+'</p>';
- const linesArr=body
-  .replace(/(^|\s)\/(section|subsection|chapter)\{/g,'$1\\$2{')
-  .replace(/\\(section|subsection|chapter)\{([^}]*)\}/g,'\n@@SEC:$1:$2@@\n')
-  .split('\n');let i=0;
+ if(titleRaw)html+='<h1>'+inline(titleRaw)+'</h1>';
+ if(authorRaw)html+='<p class="author">'+inline(authorRaw)+'</p>';
+ html+=parseBlocks(body);
+ preview.innerHTML=html||'<p style="color:#888">Start typing LaTeX…</p>';
+ preview.style.fontSize=zoom+'px';
+}
+function parseBlocks(text){
+ text=text
+  .replace(/(^|\s)\/(section|subsection|chapter)\*?\{/g,'$1\\$2{')
+  .replace(/\\(section|subsection|chapter)\*?\{([^}]*)\}/g,'\n@@SEC:$1:$2@@\n')
+  .replace(/\\begin\{multicols\}\{(\d+)\}/g,'\n@@COLS:$1@@\n')
+  .replace(/\\end\{multicols\}/g,'\n@@ENDCOLS@@\n')
+  .replace(/\\columnbreak/g,'\n@@COLBREAK@@\n')
+  .replace(/\\(newpage|clearpage)/g,'\n@@PAGE@@\n');
+ const linesArr=text.split('\n');let i=0,html='';
  const dispMath=t=>{try{return '<p style="text-align:center">'+katex.renderToString(t,{displayMode:true,throwOnError:false})+'</p>'}
   catch(e){return '<p class="err">'+esc(t)+'</p>'}};
+ function collectEnv(name){
+  let buf='',depth=1;
+  while(i<linesArr.length){
+   const l=linesArr[i++];
+   const begins=(l.match(new RegExp('\\\\begin\\{'+name+'\\}','g'))||[]).length;
+   const ends=(l.match(new RegExp('\\\\end\\{'+name+'\\}','g'))||[]).length;
+   depth+=begins-ends;
+   if(depth<=0){buf+=l.replace(new RegExp('\\\\end\\{'+name+'\\}.*$'),'');break}
+   buf+=l+'\n'}
+  return buf}
  while(i<linesArr.length){
   let p=linesArr[i].trim();i++;
-  if(!p||p==='\\maketitle')continue;
+  if(!p||p==='\\maketitle'||p==='\\tableofcontents')continue;
   let m;
   if(m=p.match(/^@@SEC:(section|subsection|chapter):(.*)@@$/)){
-   html+=(m[1]==='subsection'?'<h3>':'<h2>')+esc(m[2])+(m[1]==='subsection'?'</h3>':'</h2>');continue}
+   html+=(m[1]==='subsection'?'<h3>':'<h2>')+inline(m[2])+(m[1]==='subsection'?'</h3>':'</h2>');continue}
+  if(m=p.match(/^@@COLS:(\d+)@@$/)){html+=`<div style="column-count:${m[1]};column-gap:2.2em;column-rule:1px solid #ddd6c4">`;continue}
+  if(p==='@@ENDCOLS@@'){html+='</div>';continue}
+  if(p==='@@COLBREAK@@'){html+='<div style="break-after:column"></div>';continue}
+  if(p==='@@PAGE@@'){html+='<hr style="border:0;border-top:2px dashed #c9c2ae;margin:2em 0;break-after:page">';continue}
   if(p.startsWith('\\begin{abstract}')){let buf=p.replace('\\begin{abstract}','');
-   while(!buf.includes('\\end{abstract}')&&i<linesArr.length)buf+=' '+linesArr[i++];
+   if(!buf.includes('\\end{abstract}'))buf+='\n'+collectEnv('abstract');
    html+='<p style="margin:0 2em"><b>Abstract.</b> '+inline(buf.replace('\\end{abstract}','').trim())+'</p>';continue}
-  if(p.startsWith('\\begin{tabular}')){let buf='';
-   while(i<linesArr.length&&!linesArr[i].includes('\\end{tabular}'))buf+=linesArr[i++]+'\n';i++;
+  if(p.startsWith('\\begin{tabular}')){const buf=collectEnv('tabular');
    const rows=buf.split('\\\\').map(r=>r.replace(/\\hline/g,'').trim()).filter(Boolean);
    html+='<table>'+rows.map(r=>'<tr>'+r.split('&').map(c=>'<td>'+inline(c.trim())+'</td>').join('')+'</tr>').join('')+'</table>';continue}
-  if(m=p.match(/^\\begin\{(itemize|enumerate)\}/)){const tag=m[1]==='enumerate'?'ol':'ul';let items=[];
-   while(i<linesArr.length&&!linesArr[i].includes('\\end{')){const l=linesArr[i++].trim();
-    if(l.startsWith('\\item'))items.push(l.slice(5).trim())}i++;
-   html+=`<${tag}>`+items.map(x=>'<li>'+inline(x)+'</li>').join('')+`</${tag}>`;continue}
+  if(m=p.match(/^\\begin\{(itemize|enumerate)\}(\[([^\]]*)\])?/)){
+   const buf=collectEnv(m[1]);const opts=m[3]||'';
+   const start=(opts.match(/start\s*=\s*(\d+)/)||[])[1];
+   const alpha=/alph/.test(opts);
+   const items=splitItems(buf);
+   const tag=m[1]==='enumerate'?'ol':'ul';
+   const style=alpha?' style="list-style-type:lower-alpha"':'';
+   html+=`<${tag}${start?` start="${start}"`:''}${style}>`+
+    items.map(x=>'<li>'+parseBlocks(x)+'</li>').join('')+`</${tag}>`;continue}
+  if(m=p.match(/^\\begin\{(\w+\*?)\}/)){const buf=collectEnv(m[1].replace('*',''));
+   html+=parseBlocks(buf);continue}
+  if(p.startsWith('\\end{'))continue;
   if(p.startsWith('$$')){let buf=p.slice(2);
    while(!buf.includes('$$')&&i<linesArr.length)buf+=' '+linesArr[i++];
    html+=dispMath(buf.replace(/\$\$.*$/,'').trim());continue}
+  if(p.startsWith('\\[')){let buf=p.slice(2);
+   while(!buf.includes('\\]')&&i<linesArr.length)buf+=' '+linesArr[i++];
+   html+=dispMath(buf.replace(/\\\].*$/,'').trim());continue}
   html+='<p>'+inline(p)+'</p>'}
- preview.innerHTML=html||'<p style="color:#888">Start typing LaTeX…</p>';
- preview.style.fontSize=zoom+'px';
+ return html;
+}
+function splitItems(buf){
+ const parts=[];let depth=0,cur='',started=false;
+ const tokens=buf.split(/(\\begin\{[^}]+\}|\\end\{[^}]+\}|\\item\b)/g);
+ for(const t of tokens){
+  if(/^\\begin\{/.test(t)){depth++;cur+=t;continue}
+  if(/^\\end\{/.test(t)){depth--;cur+=t;continue}
+  if(t==='\\item'&&depth===0){if(started)parts.push(cur);started=true;cur='';continue}
+  cur+=t}
+ if(started)parts.push(cur);
+ return parts.map(x=>x.trim()).filter(Boolean);
 }
 function update(){
  const n=code.value.split('\n').length;
@@ -290,5 +333,14 @@ document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)ret
   cur=projects.length-1;code.value=t;save();renderTabs();update()})};
 document.getElementById('zoomIn').onclick=()=>{zoom=Math.min(24,zoom+1.5);compile()};
 document.getElementById('zoomOut').onclick=()=>{zoom=Math.max(12,zoom-1.5);compile()};
-code.value=projects[cur].tex;renderTabs();update();
+code.value=projects[cur].tex;
+if(new URLSearchParams(location.search).has('demo'))code.value=
+'\\title{\\textbf{Objective Type Questions: Real Analysis}}\n\\begin{document}\n\\maketitle\n'+
+'\\section*{Section 1: Fill in the Blanks}\n\\begin{multicols}{2}\n\\begin{enumerate}\n'+
+'\\item A set is bounded \\textbf{below}.\n\\item $\\sqrt{2}$ is \\textbf{irrational}.\n'+
+'\\item Limit point of $\\left\\{ \\frac{1}{n} : n \\in \\mathbb{N} \\right\\}$ is \\textbf{0}.\n\\end{enumerate}\n'+
+'\\columnbreak\n\\section*{Section 2: True/False}\n\\begin{enumerate}[start=4]\n'+
+'\\item Every finite set is closed. \\textbf{(T)}\n\\item Nested:\n\\begin{enumerate}[label=(\\alph*)]\n'+
+'\\item one\n\\item two\n\\end{enumerate}\n\\textbf{Answer: (a)}\n\\end{enumerate}\n\\end{multicols}\n\\end{document}';
+renderTabs();update();
 </script></body></html>
