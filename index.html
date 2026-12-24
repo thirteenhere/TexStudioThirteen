@@ -57,6 +57,26 @@ dialog h3{margin:0 0 12px}
 .tpl{display:block;width:100%;text-align:left;margin:7px 0;padding:13px 15px;border-radius:14px}
 .tpl small{display:block;color:var(--mut);font-weight:650;margin-top:2px}
 #foot{font-size:11px;color:var(--mut);font-weight:700}
+#findbar{display:none;gap:7px;align-items:center;padding:9px 12px;background:var(--panel);
+ border-bottom:1px solid var(--line);flex-wrap:wrap}
+#findbar.open{display:flex}
+#findbar input{flex:1 1 130px;min-width:0;background:#0a0e16;border:1px solid var(--line);color:var(--ink);
+ border-radius:11px;padding:9px 12px;font-size:14px;outline:none}
+#findCount{font-size:12.5px;color:var(--mut);font-weight:750}
+#drawer{position:fixed;top:0;left:0;bottom:0;width:min(86vw,330px);z-index:20;background:var(--panel2);
+ border-right:1px solid var(--line);padding:16px;transform:translateX(-105%);transition:transform .25s;
+ overflow-y:auto;box-shadow:20px 0 50px rgba(0,0,0,.45)}
+#drawer.open{transform:none}
+.dhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.frow{display:flex;align-items:center;gap:7px;padding:11px;border:1px solid var(--line);border-radius:14px;
+ margin:8px 0;background:var(--panel);cursor:pointer}
+.frow.on{border-color:var(--acc)}
+.frow .fn{flex:1;font-weight:800;font-size:14px;word-break:break-word}
+.frow small{display:block;color:var(--mut);font-weight:650;font-size:11.5px}
+.frow button{padding:6px 8px;font-size:12px}
+.drow{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:750;font-size:14px}
+.drow select{background:#0a0e16;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px}
+.dnote{color:var(--mut);font-size:12.5px;line-height:1.55}
 @media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
  .pane+.pane{border-left:0}#preview{padding:18px}header{gap:6px}button{padding:7px 9px;font-size:12px}}
 @media print{header,#tabs,.pane:first-child,#status,#symbols{display:none!important}
@@ -65,6 +85,10 @@ dialog h3{margin:0 0 12px}
 <header>
  <div class="logo">TeX<span>Studio</span></div><span class="badge">✦ ALL UNLOCKED · NO ADS</span>
  <div class="sp"></div>
+ <button id="btnFiles">🗂️ Files</button>
+ <button id="btnUndo" title="Undo (Ctrl+Z)">↩️</button>
+ <button id="btnRedo" title="Redo (Ctrl+Y)">↪️</button>
+ <button id="btnFind" title="Find & replace (Ctrl+F)">🔍 Find</button>
  <button id="btnTemplates">📚 Templates</button>
  <button id="btnSymbols">∑ Symbols</button>
  <button id="btnOpen">📂 Open .tex</button>
@@ -72,6 +96,28 @@ dialog h3{margin:0 0 12px}
  <button id="btnPdf" class="primary">⬇ PDF</button>
  <input type="file" id="file" accept=".tex,.txt" hidden>
 </header>
+<div id="findbar">
+ <input id="findQ" placeholder="Find…" aria-label="Find">
+ <input id="replQ" placeholder="Replace with…" aria-label="Replace with">
+ <button id="findNext">Next</button><button id="replOne">Replace</button>
+ <button id="replAll">Replace all</button><span id="findCount"></span>
+ <button id="findClose">✕</button>
+</div>
+<div id="drawer">
+ <div class="dhead"><b>🗂️ Project files</b><button id="drawerClose">✕</button></div>
+ <div id="fileList"></div>
+ <button id="newProject" class="primary" style="width:100%;margin-top:10px">＋ New project</button>
+ <div class="dhead" style="margin-top:18px"><b>⚙️ Autosave</b></div>
+ <label class="drow">Save every
+  <select id="autosaveSel">
+   <option value="0">Instant (as I type)</option>
+   <option value="60">1 minute</option>
+   <option value="120">2 minutes</option>
+   <option value="300">5 minutes</option>
+   <option value="600">10 minutes</option>
+  </select></label>
+ <p class="dnote">Projects are stored in this browser. Export .tex to keep a backup.</p>
+</div>
 <div id="tabs"></div>
 <main>
  <section class="pane">
@@ -190,12 +236,192 @@ function save(){projects[cur].tex=code.value;
 function renderTabs(){tabs.innerHTML='';
  projects.forEach((p,i)=>{const t=document.createElement('div');t.className='tab'+(i===cur?' on':'');
   t.textContent='📄 '+p.name;
-  t.onclick=()=>{save();cur=i;code.value=projects[cur].tex;renderTabs();update()};
+  t.onclick=()=>{save();cur=i;// ---- file manager, find/replace, undo, autosave ----
+const drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
+function renderFiles(){
+ fileList.innerHTML='';
+ projects.forEach((p,i)=>{
+  const row=document.createElement('div');row.className='frow'+(i===cur?' on':'');
+  const words=(p.tex.match(/\S+/g)||[]).length;
+  row.innerHTML=`<div class="fn">📄 ${p.name}<small>${words} words · ${(p.tex.length/1024).toFixed(1)} KB</small></div>`;
+  const mk=(label,title,fn)=>{const b=document.createElement('button');b.textContent=label;b.title=title;
+   b.onclick=e=>{e.stopPropagation();fn()};row.appendChild(b)};
+  mk('✏️','Rename',()=>{const n=prompt('Rename project',p.name);if(n){p.name=n;save();renderTabs();renderFiles()}});
+  mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,{name:p.name+' copy',tex:p.tex});save();renderTabs();renderFiles()});
+  mk('⬇','Export .tex',()=>{const a=document.createElement('a');
+   a.href=URL.createObjectURL(new Blob([p.tex],{type:'text/x-tex'}));
+   a.download=p.name.replace(/[^\w -]/g,'')+'.tex';a.click()});
+  mk('🗑️','Delete',()=>{if(projects.length===1)return alert('Keep at least one project.');
+   if(!confirm('Delete "'+p.name+'"?'))return;
+   projects.splice(i,1);cur=Math.max(0,Math.min(cur,projects.length-1));
+   code.value=projects[cur].tex;save();renderTabs();renderFiles();update()});
+  row.onclick=()=>{save();cur=i;code.value=projects[cur].tex;renderTabs();renderFiles();update()};
+  fileList.appendChild(row)})}
+document.getElementById('btnFiles').onclick=()=>{renderFiles();drawer.classList.add('open')};
+document.getElementById('drawerClose').onclick=()=>drawer.classList.remove('open');
+document.getElementById('newProject').onclick=()=>{save();
+ projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
+ cur=projects.length-1;code.value=projects[cur].tex;save();renderTabs();renderFiles();update()};
+// undo / redo history
+let undoStack=[],redoStack=[],lastSnap=projects[cur].tex,snapTimer;
+function snapshot(){if(code.value===lastSnap)return;
+ undoStack.push(lastSnap);if(undoStack.length>120)undoStack.shift();
+ redoStack=[];lastSnap=code.value}
+code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,700)});
+function doUndo(){snapshot();if(!undoStack.length)return;
+ redoStack.push(code.value);code.value=undoStack.pop();lastSnap=code.value;update();save()}
+function doRedo(){if(!redoStack.length)return;
+ undoStack.push(code.value);code.value=redoStack.pop();lastSnap=code.value;update();save()}
+document.getElementById('btnUndo').onclick=doUndo;
+document.getElementById('btnRedo').onclick=doRedo;
+code.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey){e.preventDefault();doUndo()}
+ if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==='y'||(e.shiftKey&&e.key.toLowerCase()==='z'))){e.preventDefault();doRedo()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();openFind()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='h'){e.preventDefault();openFind(true)}});
+// find & replace
+const findbar=document.getElementById('findbar'),findQ=document.getElementById('findQ'),
+ replQ=document.getElementById('replQ'),findCount=document.getElementById('findCount');
+function openFind(replace){findbar.classList.add('open');
+ (replace?replQ:findQ).focus();countMatches()}
+function countMatches(){const q=findQ.value;
+ if(!q){findCount.textContent='';return 0}
+ const n=code.value.split(q).length-1;
+ findCount.textContent=n+' match'+(n===1?'':'es');return n}
+findQ.addEventListener('input',countMatches);
+document.getElementById('btnFind').onclick=()=>openFind();
+document.getElementById('findClose').onclick=()=>findbar.classList.remove('open');
+document.getElementById('findNext').onclick=()=>{
+ const q=findQ.value;if(!q)return;
+ let idx=code.value.indexOf(q,code.selectionEnd);
+ if(idx<0)idx=code.value.indexOf(q);
+ if(idx<0){findCount.textContent='not found';return}
+ code.focus();code.setSelectionRange(idx,idx+q.length);
+ const line=code.value.slice(0,idx).split('\n').length;
+ code.scrollTop=Math.max(0,(line-4)*22.4);countMatches()};
+document.getElementById('replOne').onclick=()=>{
+ const q=findQ.value;if(!q)return;
+ const sel=code.value.slice(code.selectionStart,code.selectionEnd);
+ if(sel!==q){document.getElementById('findNext').click();return}
+ snapshot();
+ code.setRangeText(replQ.value,code.selectionStart,code.selectionEnd,'end');
+ update();save();countMatches();document.getElementById('findNext').click()};
+document.getElementById('replAll').onclick=()=>{
+ const q=findQ.value;if(!q)return;const n=countMatches();if(!n)return;
+ snapshot();code.value=code.value.split(q).join(replQ.value);
+ update();save();findCount.textContent='replaced '+n};
+findQ.addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('findNext').click()});
+// autosave interval
+const autosaveSel=document.getElementById('autosaveSel');
+autosaveSel.value=localStorage.getItem('texstudio-autosave')||'0';
+let autosaveTimer=null;
+function applyAutosave(){
+ localStorage.setItem('texstudio-autosave',autosaveSel.value);
+ clearInterval(autosaveTimer);autosaveTimer=null;
+ const secs=+autosaveSel.value;
+ document.getElementById('stSaved').textContent=secs?
+  '⏱ autosave every '+(secs/60)+' min':'✓ autosaved';
+ if(secs)autosaveTimer=setInterval(()=>{save();
+  document.getElementById('stSaved').textContent='✓ autosaved '+
+   new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+
+   ' · every '+(secs/60)+' min'},secs*1000)}
+autosaveSel.onchange=applyAutosave;applyAutosave();
+code.value=projects[cur].tex;renderTabs();update()};
   t.ondblclick=()=>{const n=prompt('Rename project',p.name);if(n){p.name=n;save();renderTabs()}};
   tabs.appendChild(t)});
  const add=document.createElement('div');add.className='tab';add.textContent='＋ New';
  add.onclick=()=>{save();projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
-  cur=projects.length-1;code.value=projects[cur].tex;save();renderTabs();update()};
+  cur=projects.length-1;// ---- file manager, find/replace, undo, autosave ----
+const drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
+function renderFiles(){
+ fileList.innerHTML='';
+ projects.forEach((p,i)=>{
+  const row=document.createElement('div');row.className='frow'+(i===cur?' on':'');
+  const words=(p.tex.match(/\S+/g)||[]).length;
+  row.innerHTML=`<div class="fn">📄 ${p.name}<small>${words} words · ${(p.tex.length/1024).toFixed(1)} KB</small></div>`;
+  const mk=(label,title,fn)=>{const b=document.createElement('button');b.textContent=label;b.title=title;
+   b.onclick=e=>{e.stopPropagation();fn()};row.appendChild(b)};
+  mk('✏️','Rename',()=>{const n=prompt('Rename project',p.name);if(n){p.name=n;save();renderTabs();renderFiles()}});
+  mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,{name:p.name+' copy',tex:p.tex});save();renderTabs();renderFiles()});
+  mk('⬇','Export .tex',()=>{const a=document.createElement('a');
+   a.href=URL.createObjectURL(new Blob([p.tex],{type:'text/x-tex'}));
+   a.download=p.name.replace(/[^\w -]/g,'')+'.tex';a.click()});
+  mk('🗑️','Delete',()=>{if(projects.length===1)return alert('Keep at least one project.');
+   if(!confirm('Delete "'+p.name+'"?'))return;
+   projects.splice(i,1);cur=Math.max(0,Math.min(cur,projects.length-1));
+   code.value=projects[cur].tex;save();renderTabs();renderFiles();update()});
+  row.onclick=()=>{save();cur=i;code.value=projects[cur].tex;renderTabs();renderFiles();update()};
+  fileList.appendChild(row)})}
+document.getElementById('btnFiles').onclick=()=>{renderFiles();drawer.classList.add('open')};
+document.getElementById('drawerClose').onclick=()=>drawer.classList.remove('open');
+document.getElementById('newProject').onclick=()=>{save();
+ projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
+ cur=projects.length-1;code.value=projects[cur].tex;save();renderTabs();renderFiles();update()};
+// undo / redo history
+let undoStack=[],redoStack=[],lastSnap=projects[cur].tex,snapTimer;
+function snapshot(){if(code.value===lastSnap)return;
+ undoStack.push(lastSnap);if(undoStack.length>120)undoStack.shift();
+ redoStack=[];lastSnap=code.value}
+code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,700)});
+function doUndo(){snapshot();if(!undoStack.length)return;
+ redoStack.push(code.value);code.value=undoStack.pop();lastSnap=code.value;update();save()}
+function doRedo(){if(!redoStack.length)return;
+ undoStack.push(code.value);code.value=redoStack.pop();lastSnap=code.value;update();save()}
+document.getElementById('btnUndo').onclick=doUndo;
+document.getElementById('btnRedo').onclick=doRedo;
+code.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey){e.preventDefault();doUndo()}
+ if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==='y'||(e.shiftKey&&e.key.toLowerCase()==='z'))){e.preventDefault();doRedo()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();openFind()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='h'){e.preventDefault();openFind(true)}});
+// find & replace
+const findbar=document.getElementById('findbar'),findQ=document.getElementById('findQ'),
+ replQ=document.getElementById('replQ'),findCount=document.getElementById('findCount');
+function openFind(replace){findbar.classList.add('open');
+ (replace?replQ:findQ).focus();countMatches()}
+function countMatches(){const q=findQ.value;
+ if(!q){findCount.textContent='';return 0}
+ const n=code.value.split(q).length-1;
+ findCount.textContent=n+' match'+(n===1?'':'es');return n}
+findQ.addEventListener('input',countMatches);
+document.getElementById('btnFind').onclick=()=>openFind();
+document.getElementById('findClose').onclick=()=>findbar.classList.remove('open');
+document.getElementById('findNext').onclick=()=>{
+ const q=findQ.value;if(!q)return;
+ let idx=code.value.indexOf(q,code.selectionEnd);
+ if(idx<0)idx=code.value.indexOf(q);
+ if(idx<0){findCount.textContent='not found';return}
+ code.focus();code.setSelectionRange(idx,idx+q.length);
+ const line=code.value.slice(0,idx).split('\n').length;
+ code.scrollTop=Math.max(0,(line-4)*22.4);countMatches()};
+document.getElementById('replOne').onclick=()=>{
+ const q=findQ.value;if(!q)return;
+ const sel=code.value.slice(code.selectionStart,code.selectionEnd);
+ if(sel!==q){document.getElementById('findNext').click();return}
+ snapshot();
+ code.setRangeText(replQ.value,code.selectionStart,code.selectionEnd,'end');
+ update();save();countMatches();document.getElementById('findNext').click()};
+document.getElementById('replAll').onclick=()=>{
+ const q=findQ.value;if(!q)return;const n=countMatches();if(!n)return;
+ snapshot();code.value=code.value.split(q).join(replQ.value);
+ update();save();findCount.textContent='replaced '+n};
+findQ.addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('findNext').click()});
+// autosave interval
+const autosaveSel=document.getElementById('autosaveSel');
+autosaveSel.value=localStorage.getItem('texstudio-autosave')||'0';
+let autosaveTimer=null;
+function applyAutosave(){
+ localStorage.setItem('texstudio-autosave',autosaveSel.value);
+ clearInterval(autosaveTimer);autosaveTimer=null;
+ const secs=+autosaveSel.value;
+ document.getElementById('stSaved').textContent=secs?
+  '⏱ autosave every '+(secs/60)+' min':'✓ autosaved';
+ if(secs)autosaveTimer=setInterval(()=>{save();
+  document.getElementById('stSaved').textContent='✓ autosaved '+
+   new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+
+   ' · every '+(secs/60)+' min'},secs*1000)}
+autosaveSel.onchange=applyAutosave;applyAutosave();
+code.value=projects[cur].tex;save();renderTabs();update()};
  tabs.appendChild(add)}
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 function inline(s){
@@ -319,7 +545,97 @@ document.getElementById('tplList').innerHTML=Object.entries(TEMPLATES).map(([n,t
  `<button class="tpl" data-tpl="${n}">📄 ${n}<small>${t.desc}</small></button>`).join('');
 document.querySelectorAll('[data-tpl]').forEach(b=>b.onclick=()=>{
  save();projects.push({name:b.dataset.tpl,tex:TEMPLATES[b.dataset.tpl].tex});
- cur=projects.length-1;code.value=projects[cur].tex;save();renderTabs();update();dlg.close()});
+ cur=projects.length-1;// ---- file manager, find/replace, undo, autosave ----
+const drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
+function renderFiles(){
+ fileList.innerHTML='';
+ projects.forEach((p,i)=>{
+  const row=document.createElement('div');row.className='frow'+(i===cur?' on':'');
+  const words=(p.tex.match(/\S+/g)||[]).length;
+  row.innerHTML=`<div class="fn">📄 ${p.name}<small>${words} words · ${(p.tex.length/1024).toFixed(1)} KB</small></div>`;
+  const mk=(label,title,fn)=>{const b=document.createElement('button');b.textContent=label;b.title=title;
+   b.onclick=e=>{e.stopPropagation();fn()};row.appendChild(b)};
+  mk('✏️','Rename',()=>{const n=prompt('Rename project',p.name);if(n){p.name=n;save();renderTabs();renderFiles()}});
+  mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,{name:p.name+' copy',tex:p.tex});save();renderTabs();renderFiles()});
+  mk('⬇','Export .tex',()=>{const a=document.createElement('a');
+   a.href=URL.createObjectURL(new Blob([p.tex],{type:'text/x-tex'}));
+   a.download=p.name.replace(/[^\w -]/g,'')+'.tex';a.click()});
+  mk('🗑️','Delete',()=>{if(projects.length===1)return alert('Keep at least one project.');
+   if(!confirm('Delete "'+p.name+'"?'))return;
+   projects.splice(i,1);cur=Math.max(0,Math.min(cur,projects.length-1));
+   code.value=projects[cur].tex;save();renderTabs();renderFiles();update()});
+  row.onclick=()=>{save();cur=i;code.value=projects[cur].tex;renderTabs();renderFiles();update()};
+  fileList.appendChild(row)})}
+document.getElementById('btnFiles').onclick=()=>{renderFiles();drawer.classList.add('open')};
+document.getElementById('drawerClose').onclick=()=>drawer.classList.remove('open');
+document.getElementById('newProject').onclick=()=>{save();
+ projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
+ cur=projects.length-1;code.value=projects[cur].tex;save();renderTabs();renderFiles();update()};
+// undo / redo history
+let undoStack=[],redoStack=[],lastSnap=projects[cur].tex,snapTimer;
+function snapshot(){if(code.value===lastSnap)return;
+ undoStack.push(lastSnap);if(undoStack.length>120)undoStack.shift();
+ redoStack=[];lastSnap=code.value}
+code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,700)});
+function doUndo(){snapshot();if(!undoStack.length)return;
+ redoStack.push(code.value);code.value=undoStack.pop();lastSnap=code.value;update();save()}
+function doRedo(){if(!redoStack.length)return;
+ undoStack.push(code.value);code.value=redoStack.pop();lastSnap=code.value;update();save()}
+document.getElementById('btnUndo').onclick=doUndo;
+document.getElementById('btnRedo').onclick=doRedo;
+code.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey){e.preventDefault();doUndo()}
+ if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==='y'||(e.shiftKey&&e.key.toLowerCase()==='z'))){e.preventDefault();doRedo()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();openFind()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='h'){e.preventDefault();openFind(true)}});
+// find & replace
+const findbar=document.getElementById('findbar'),findQ=document.getElementById('findQ'),
+ replQ=document.getElementById('replQ'),findCount=document.getElementById('findCount');
+function openFind(replace){findbar.classList.add('open');
+ (replace?replQ:findQ).focus();countMatches()}
+function countMatches(){const q=findQ.value;
+ if(!q){findCount.textContent='';return 0}
+ const n=code.value.split(q).length-1;
+ findCount.textContent=n+' match'+(n===1?'':'es');return n}
+findQ.addEventListener('input',countMatches);
+document.getElementById('btnFind').onclick=()=>openFind();
+document.getElementById('findClose').onclick=()=>findbar.classList.remove('open');
+document.getElementById('findNext').onclick=()=>{
+ const q=findQ.value;if(!q)return;
+ let idx=code.value.indexOf(q,code.selectionEnd);
+ if(idx<0)idx=code.value.indexOf(q);
+ if(idx<0){findCount.textContent='not found';return}
+ code.focus();code.setSelectionRange(idx,idx+q.length);
+ const line=code.value.slice(0,idx).split('\n').length;
+ code.scrollTop=Math.max(0,(line-4)*22.4);countMatches()};
+document.getElementById('replOne').onclick=()=>{
+ const q=findQ.value;if(!q)return;
+ const sel=code.value.slice(code.selectionStart,code.selectionEnd);
+ if(sel!==q){document.getElementById('findNext').click();return}
+ snapshot();
+ code.setRangeText(replQ.value,code.selectionStart,code.selectionEnd,'end');
+ update();save();countMatches();document.getElementById('findNext').click()};
+document.getElementById('replAll').onclick=()=>{
+ const q=findQ.value;if(!q)return;const n=countMatches();if(!n)return;
+ snapshot();code.value=code.value.split(q).join(replQ.value);
+ update();save();findCount.textContent='replaced '+n};
+findQ.addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('findNext').click()});
+// autosave interval
+const autosaveSel=document.getElementById('autosaveSel');
+autosaveSel.value=localStorage.getItem('texstudio-autosave')||'0';
+let autosaveTimer=null;
+function applyAutosave(){
+ localStorage.setItem('texstudio-autosave',autosaveSel.value);
+ clearInterval(autosaveTimer);autosaveTimer=null;
+ const secs=+autosaveSel.value;
+ document.getElementById('stSaved').textContent=secs?
+  '⏱ autosave every '+(secs/60)+' min':'✓ autosaved';
+ if(secs)autosaveTimer=setInterval(()=>{save();
+  document.getElementById('stSaved').textContent='✓ autosaved '+
+   new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+
+   ' · every '+(secs/60)+' min'},secs*1000)}
+autosaveSel.onchange=applyAutosave;applyAutosave();
+code.value=projects[cur].tex;save();renderTabs();update();dlg.close()});
 document.getElementById('btnTemplates').onclick=()=>dlg.showModal();
 function downloadTex(){
  const a=document.createElement('a');
@@ -333,6 +649,96 @@ document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)ret
   cur=projects.length-1;code.value=t;save();renderTabs();update()})};
 document.getElementById('zoomIn').onclick=()=>{zoom=Math.min(24,zoom+1.5);compile()};
 document.getElementById('zoomOut').onclick=()=>{zoom=Math.max(12,zoom-1.5);compile()};
+// ---- file manager, find/replace, undo, autosave ----
+const drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
+function renderFiles(){
+ fileList.innerHTML='';
+ projects.forEach((p,i)=>{
+  const row=document.createElement('div');row.className='frow'+(i===cur?' on':'');
+  const words=(p.tex.match(/\S+/g)||[]).length;
+  row.innerHTML=`<div class="fn">📄 ${p.name}<small>${words} words · ${(p.tex.length/1024).toFixed(1)} KB</small></div>`;
+  const mk=(label,title,fn)=>{const b=document.createElement('button');b.textContent=label;b.title=title;
+   b.onclick=e=>{e.stopPropagation();fn()};row.appendChild(b)};
+  mk('✏️','Rename',()=>{const n=prompt('Rename project',p.name);if(n){p.name=n;save();renderTabs();renderFiles()}});
+  mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,{name:p.name+' copy',tex:p.tex});save();renderTabs();renderFiles()});
+  mk('⬇','Export .tex',()=>{const a=document.createElement('a');
+   a.href=URL.createObjectURL(new Blob([p.tex],{type:'text/x-tex'}));
+   a.download=p.name.replace(/[^\w -]/g,'')+'.tex';a.click()});
+  mk('🗑️','Delete',()=>{if(projects.length===1)return alert('Keep at least one project.');
+   if(!confirm('Delete "'+p.name+'"?'))return;
+   projects.splice(i,1);cur=Math.max(0,Math.min(cur,projects.length-1));
+   code.value=projects[cur].tex;save();renderTabs();renderFiles();update()});
+  row.onclick=()=>{save();cur=i;code.value=projects[cur].tex;renderTabs();renderFiles();update()};
+  fileList.appendChild(row)})}
+document.getElementById('btnFiles').onclick=()=>{renderFiles();drawer.classList.add('open')};
+document.getElementById('drawerClose').onclick=()=>drawer.classList.remove('open');
+document.getElementById('newProject').onclick=()=>{save();
+ projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
+ cur=projects.length-1;code.value=projects[cur].tex;save();renderTabs();renderFiles();update()};
+// undo / redo history
+let undoStack=[],redoStack=[],lastSnap=projects[cur].tex,snapTimer;
+function snapshot(){if(code.value===lastSnap)return;
+ undoStack.push(lastSnap);if(undoStack.length>120)undoStack.shift();
+ redoStack=[];lastSnap=code.value}
+code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,700)});
+function doUndo(){snapshot();if(!undoStack.length)return;
+ redoStack.push(code.value);code.value=undoStack.pop();lastSnap=code.value;update();save()}
+function doRedo(){if(!redoStack.length)return;
+ undoStack.push(code.value);code.value=redoStack.pop();lastSnap=code.value;update();save()}
+document.getElementById('btnUndo').onclick=doUndo;
+document.getElementById('btnRedo').onclick=doRedo;
+code.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey){e.preventDefault();doUndo()}
+ if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==='y'||(e.shiftKey&&e.key.toLowerCase()==='z'))){e.preventDefault();doRedo()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();openFind()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='h'){e.preventDefault();openFind(true)}});
+// find & replace
+const findbar=document.getElementById('findbar'),findQ=document.getElementById('findQ'),
+ replQ=document.getElementById('replQ'),findCount=document.getElementById('findCount');
+function openFind(replace){findbar.classList.add('open');
+ (replace?replQ:findQ).focus();countMatches()}
+function countMatches(){const q=findQ.value;
+ if(!q){findCount.textContent='';return 0}
+ const n=code.value.split(q).length-1;
+ findCount.textContent=n+' match'+(n===1?'':'es');return n}
+findQ.addEventListener('input',countMatches);
+document.getElementById('btnFind').onclick=()=>openFind();
+document.getElementById('findClose').onclick=()=>findbar.classList.remove('open');
+document.getElementById('findNext').onclick=()=>{
+ const q=findQ.value;if(!q)return;
+ let idx=code.value.indexOf(q,code.selectionEnd);
+ if(idx<0)idx=code.value.indexOf(q);
+ if(idx<0){findCount.textContent='not found';return}
+ code.focus();code.setSelectionRange(idx,idx+q.length);
+ const line=code.value.slice(0,idx).split('\n').length;
+ code.scrollTop=Math.max(0,(line-4)*22.4);countMatches()};
+document.getElementById('replOne').onclick=()=>{
+ const q=findQ.value;if(!q)return;
+ const sel=code.value.slice(code.selectionStart,code.selectionEnd);
+ if(sel!==q){document.getElementById('findNext').click();return}
+ snapshot();
+ code.setRangeText(replQ.value,code.selectionStart,code.selectionEnd,'end');
+ update();save();countMatches();document.getElementById('findNext').click()};
+document.getElementById('replAll').onclick=()=>{
+ const q=findQ.value;if(!q)return;const n=countMatches();if(!n)return;
+ snapshot();code.value=code.value.split(q).join(replQ.value);
+ update();save();findCount.textContent='replaced '+n};
+findQ.addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('findNext').click()});
+// autosave interval
+const autosaveSel=document.getElementById('autosaveSel');
+autosaveSel.value=localStorage.getItem('texstudio-autosave')||'0';
+let autosaveTimer=null;
+function applyAutosave(){
+ localStorage.setItem('texstudio-autosave',autosaveSel.value);
+ clearInterval(autosaveTimer);autosaveTimer=null;
+ const secs=+autosaveSel.value;
+ document.getElementById('stSaved').textContent=secs?
+  '⏱ autosave every '+(secs/60)+' min':'✓ autosaved';
+ if(secs)autosaveTimer=setInterval(()=>{save();
+  document.getElementById('stSaved').textContent='✓ autosaved '+
+   new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+
+   ' · every '+(secs/60)+' min'},secs*1000)}
+autosaveSel.onchange=applyAutosave;applyAutosave();
 code.value=projects[cur].tex;
 if(new URLSearchParams(location.search).has('demo'))code.value=
 '\\title{\\textbf{Objective Type Questions: Real Analysis}}\n\\begin{document}\n\\maketitle\n'+
