@@ -134,6 +134,7 @@ dialog h3{margin:0 0 12px}
    <button class="chip" data-ins="\\frac{}{}">Fraction</button>
    <button class="chip" data-ins="\\sqrt{}">√ Root</button>
    <button class="chip" data-ins="\\begin{itemize}\n\\item \n\\item \n\\end{itemize}">List</button>
+   <button class="chip" id="chipImage">🖼️ Image</button>
    <button class="chip" data-ins="\\begin{tabular}{|c|c|}\n\\hline\nA & B \\\\\n\\hline\n1 & 2 \\\\\n\\hline\n\\end{tabular}">Table</button>
   </div>
   <div id="editorWrap"><div id="lines">1</div>
@@ -233,300 +234,6 @@ Hello, LaTeX!
 \\end{document}`}};
 const SYMBOLS=['α','β','γ','δ','ε','θ','λ','μ','π','σ','φ','ω','Γ','Δ','Σ','Ω','∞','∑','∏','∫','√','∂','∇','±','×','÷','≤','≥','≠','≈','→','←','↔','⇒','∈','∉','⊂','∪','∩','∀','∃','∅','°','′','″','½','¼','¾'];
 const LATEX_SYM={'α':'\\alpha','β':'\\beta','γ':'\\gamma','δ':'\\delta','ε':'\\epsilon','θ':'\\theta','λ':'\\lambda','μ':'\\mu','π':'\\pi','σ':'\\sigma','φ':'\\phi','ω':'\\omega','Γ':'\\Gamma','Δ':'\\Delta','Σ':'\\Sigma','Ω':'\\Omega','∞':'\\infty','∑':'\\sum','∏':'\\prod','∫':'\\int','√':'\\sqrt{}','∂':'\\partial','∇':'\\nabla','±':'\\pm','×':'\\times','÷':'\\div','≤':'\\leq','≥':'\\geq','≠':'\\neq','≈':'\\approx','→':'\\to','←':'\\leftarrow','↔':'\\leftrightarrow','⇒':'\\Rightarrow','∈':'\\in','∉':'\\notin','⊂':'\\subset','∪':'\\cup','∩':'\\cap','∀':'\\forall','∃':'\\exists','∅':'\\emptyset','°':'^\\circ','′':"'",'″':'""','½':'\\frac{1}{2}','¼':'\\frac{1}{4}','¾':'\\frac{3}{4}'};
-let projects=JSON.parse(localStorage.getItem('texstudio-projects')||'null');
-try{const savedAssets=JSON.parse(localStorage.getItem('texstudio-assets')||'[]');
- if(projects)projects.forEach((p,i)=>{if(savedAssets[i])p.assets=savedAssets[i]})}catch(e){}
-if(!projects||!projects.length)projects=[{name:'Statistics notes',tex:TEMPLATES['Statistics notes'].tex}];
-let cur=0,zoom=16.5;
-const code=document.getElementById('code'),preview=document.getElementById('preview'),
- lines=document.getElementById('lines'),tabs=document.getElementById('tabs');
-function save(){projects[cur].tex=code.value;
- try{localStorage.setItem('texstudio-projects',JSON.stringify(
-  projects.map(p=>({name:p.name,tex:p.tex}))));
-  localStorage.setItem('texstudio-assets',JSON.stringify(
-   projects.map(p=>p.assets||[])))}catch(e){}
- document.getElementById('stSaved').textContent='✓ autosaved '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})}
-function renderTabs(){tabs.innerHTML='';
- projects.forEach((p,i)=>{const t=document.createElement('div');t.className='tab'+(i===cur?' on':'');
-  t.textContent='📄 '+p.name;
-  t.onclick=()=>{save();cur=i;// ---- file manager, find/replace, undo, autosave ----
-const drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
-function renderFiles(){
- fileList.innerHTML='';
- projects.forEach((p,i)=>{
-  const row=document.createElement('div');row.className='frow'+(i===cur?' on':'');
-  const words=(p.tex.match(/\S+/g)||[]).length;
-  row.innerHTML=`<div class="fn">📄 ${p.name}<small>${words} words · ${(p.tex.length/1024).toFixed(1)} KB</small></div>`;
-  const mk=(label,title,fn)=>{const b=document.createElement('button');b.textContent=label;b.title=title;
-   b.onclick=e=>{e.stopPropagation();fn()};row.appendChild(b)};
-  mk('✏️','Rename',()=>{const n=prompt('Rename project',p.name);if(n){p.name=n;save();renderTabs();renderFiles()}});
-  mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,{name:p.name+' copy',tex:p.tex});save();renderTabs();renderFiles()});
-  mk('⬇','Export .tex',()=>{const a=document.createElement('a');
-   a.href=URL.createObjectURL(new Blob([p.tex],{type:'text/x-tex'}));
-   a.download=p.name.replace(/[^\w -]/g,'')+'.tex';a.click()});
-  mk('🗑️','Delete',()=>{if(projects.length===1)return alert('Keep at least one project.');
-   if(!confirm('Delete "'+p.name+'"?'))return;
-   projects.splice(i,1);cur=Math.max(0,Math.min(cur,projects.length-1));
-   code.value=projects[cur].tex;save();renderTabs();renderFiles();update()});
-  row.onclick=()=>{save();cur=i;code.value=projects[cur].tex;renderTabs();renderFiles();update()};
-  fileList.appendChild(row)})}
-function renderAssets(){
- const box=document.getElementById('assetList');if(!box)return;
- const assets=projects[cur].assets||[];
- document.getElementById('folderNote').textContent=
-  '📁 '+projects[cur].name+' / — '+assets.length+' file'+(assets.length===1?'':'s');
- box.innerHTML=assets.length?'':'<p class="dnote">Folder is empty. Add an image, then tap Insert.</p>';
- assets.forEach((a,i)=>{
-  const row=document.createElement('div');row.className='frow';
-  row.innerHTML=(a.data.startsWith('data:image')?
-   `<img src="${a.data}" style="width:44px;height:44px;object-fit:cover;border-radius:10px">`:'📄')+
-   `<div class="fn">${a.name}<small>${(a.data.length/1365).toFixed(0)} KB</small></div>`;
-  const ins=document.createElement('button');ins.textContent='Insert';
-  ins.onclick=()=>{insert('\\includegraphics[width=0.8\\textwidth]{'+a.name+'}');
-   drawer.classList.remove('open')};
-  const del=document.createElement('button');del.textContent='🗑️';
-  del.onclick=()=>{if(confirm('Remove '+a.name+' from folder?')){
-   projects[cur].assets.splice(i,1);save();renderAssets();update()}};
-  row.append(ins,del);box.appendChild(row)})}
-document.getElementById('addAsset').onclick=()=>document.getElementById('assetFile').click();
-document.getElementById('assetFile').onchange=e=>{
- const files=[...e.target.files];if(!files.length)return;
- projects[cur].assets=projects[cur].assets||[];
- let done=0;
- for(const f of files){
-  if(f.size>2.5*1024*1024){alert(f.name+' is over 2.5 MB — browser storage limit. Compress it first.');done++;continue}
-  const r=new FileReader();
-  r.onload=()=>{projects[cur].assets.push({name:f.name,data:r.result});
-   if(++done===files.length){try{save()}catch(err){alert('Storage full — remove some images.')}
-    renderAssets();update()}};
-  r.readAsDataURL(f)}
- e.target.value=''};
-document.getElementById('chipImage').onclick=()=>{renderFiles();renderAssets();drawer.classList.add('open')};
-document.getElementById('btnFiles').onclick=()=>{renderFiles();renderAssets();drawer.classList.add('open')};
-document.getElementById('drawerClose').onclick=()=>drawer.classList.remove('open');
-document.getElementById('newProject').onclick=()=>{save();
- projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
- cur=projects.length-1;code.value=projects[cur].tex;save();renderTabs();renderFiles();update()};
-// undo / redo history
-let undoStack=[],redoStack=[],lastSnap=projects[cur].tex,snapTimer;
-function snapshot(){if(code.value===lastSnap)return;
- undoStack.push(lastSnap);if(undoStack.length>120)undoStack.shift();
- redoStack=[];lastSnap=code.value}
-code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,2500)});
-function doUndo(){snapshot();if(!undoStack.length)return;
- redoStack.push(code.value);code.value=undoStack.pop();lastSnap=code.value;update();save()}
-function doRedo(){if(!redoStack.length)return;
- undoStack.push(code.value);code.value=redoStack.pop();lastSnap=code.value;update();save()}
-document.getElementById('btnUndo').onclick=doUndo;
-document.getElementById('btnRedo').onclick=doRedo;
-code.addEventListener('keydown',e=>{
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey){e.preventDefault();doUndo()}
- if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==='y'||(e.shiftKey&&e.key.toLowerCase()==='z'))){e.preventDefault();doRedo()}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();openFind()}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='h'){e.preventDefault();openFind(true)}});
-// find & replace
-const findbar=document.getElementById('findbar'),findQ=document.getElementById('findQ'),
- replQ=document.getElementById('replQ'),findCount=document.getElementById('findCount');
-function openFind(replace){findbar.classList.add('open');
- (replace?replQ:findQ).focus();countMatches()}
-function countMatches(){const q=findQ.value;
- if(!q){findCount.textContent='';return 0}
- const n=code.value.split(q).length-1;
- findCount.textContent=n+' match'+(n===1?'':'es');return n}
-findQ.addEventListener('input',countMatches);
-document.getElementById('btnFind').onclick=()=>openFind();
-document.getElementById('findClose').onclick=()=>findbar.classList.remove('open');
-document.getElementById('findNext').onclick=()=>{
- const q=findQ.value;if(!q)return;
- let idx=code.value.indexOf(q,code.selectionEnd);
- if(idx<0)idx=code.value.indexOf(q);
- if(idx<0){findCount.textContent='not found';return}
- code.focus();code.setSelectionRange(idx,idx+q.length);
- const line=code.value.slice(0,idx).split('\n').length;
- code.scrollTop=Math.max(0,(line-4)*22.4);countMatches()};
-document.getElementById('replOne').onclick=()=>{
- const q=findQ.value;if(!q)return;
- const sel=code.value.slice(code.selectionStart,code.selectionEnd);
- if(sel!==q){document.getElementById('findNext').click();return}
- snapshot();
- code.setRangeText(replQ.value,code.selectionStart,code.selectionEnd,'end');
- update();save();countMatches();document.getElementById('findNext').click()};
-document.getElementById('replAll').onclick=()=>{
- const q=findQ.value;if(!q)return;const n=countMatches();if(!n)return;
- snapshot();code.value=code.value.split(q).join(replQ.value);
- update();save();findCount.textContent='replaced '+n};
-findQ.addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('findNext').click()});
-// autosave interval
-const autosaveSel=document.getElementById('autosaveSel');
-autosaveSel.value=localStorage.getItem('texstudio-autosave')||'0';
-let autosaveTimer=null;
-function applyAutosave(){
- localStorage.setItem('texstudio-autosave',autosaveSel.value);
- clearInterval(autosaveTimer);autosaveTimer=null;
- const secs=+autosaveSel.value;
- document.getElementById('stSaved').textContent=secs?
-  '⏱ autosave every '+(secs/60)+' min':'✓ autosaved';
- if(secs)autosaveTimer=setInterval(()=>{save();
-  document.getElementById('stSaved').textContent='✓ autosaved '+
-   new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+
-   ' · every '+(secs/60)+' min'},secs*1000)}
-autosaveSel.onchange=applyAutosave;applyAutosave();
-code.value=projects[cur].tex;renderTabs();update()};
-  t.ondblclick=()=>{const n=prompt('Rename project',p.name);if(n){p.name=n;save();renderTabs()}};
-  tabs.appendChild(t)});
- const add=document.createElement('div');add.className='tab';add.textContent='＋ New';
- add.onclick=()=>{save();projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
-  cur=projects.length-1;// ---- file manager, find/replace, undo, autosave ----
-const drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
-function renderFiles(){
- fileList.innerHTML='';
- projects.forEach((p,i)=>{
-  const row=document.createElement('div');row.className='frow'+(i===cur?' on':'');
-  const words=(p.tex.match(/\S+/g)||[]).length;
-  row.innerHTML=`<div class="fn">📄 ${p.name}<small>${words} words · ${(p.tex.length/1024).toFixed(1)} KB</small></div>`;
-  const mk=(label,title,fn)=>{const b=document.createElement('button');b.textContent=label;b.title=title;
-   b.onclick=e=>{e.stopPropagation();fn()};row.appendChild(b)};
-  mk('✏️','Rename',()=>{const n=prompt('Rename project',p.name);if(n){p.name=n;save();renderTabs();renderFiles()}});
-  mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,{name:p.name+' copy',tex:p.tex});save();renderTabs();renderFiles()});
-  mk('⬇','Export .tex',()=>{const a=document.createElement('a');
-   a.href=URL.createObjectURL(new Blob([p.tex],{type:'text/x-tex'}));
-   a.download=p.name.replace(/[^\w -]/g,'')+'.tex';a.click()});
-  mk('🗑️','Delete',()=>{if(projects.length===1)return alert('Keep at least one project.');
-   if(!confirm('Delete "'+p.name+'"?'))return;
-   projects.splice(i,1);cur=Math.max(0,Math.min(cur,projects.length-1));
-   code.value=projects[cur].tex;save();renderTabs();renderFiles();update()});
-  row.onclick=()=>{save();cur=i;code.value=projects[cur].tex;renderTabs();renderFiles();update()};
-  fileList.appendChild(row)})}
-function renderAssets(){
- const box=document.getElementById('assetList');if(!box)return;
- const assets=projects[cur].assets||[];
- document.getElementById('folderNote').textContent=
-  '📁 '+projects[cur].name+' / — '+assets.length+' file'+(assets.length===1?'':'s');
- box.innerHTML=assets.length?'':'<p class="dnote">Folder is empty. Add an image, then tap Insert.</p>';
- assets.forEach((a,i)=>{
-  const row=document.createElement('div');row.className='frow';
-  row.innerHTML=(a.data.startsWith('data:image')?
-   `<img src="${a.data}" style="width:44px;height:44px;object-fit:cover;border-radius:10px">`:'📄')+
-   `<div class="fn">${a.name}<small>${(a.data.length/1365).toFixed(0)} KB</small></div>`;
-  const ins=document.createElement('button');ins.textContent='Insert';
-  ins.onclick=()=>{insert('\\includegraphics[width=0.8\\textwidth]{'+a.name+'}');
-   drawer.classList.remove('open')};
-  const del=document.createElement('button');del.textContent='🗑️';
-  del.onclick=()=>{if(confirm('Remove '+a.name+' from folder?')){
-   projects[cur].assets.splice(i,1);save();renderAssets();update()}};
-  row.append(ins,del);box.appendChild(row)})}
-document.getElementById('addAsset').onclick=()=>document.getElementById('assetFile').click();
-document.getElementById('assetFile').onchange=e=>{
- const files=[...e.target.files];if(!files.length)return;
- projects[cur].assets=projects[cur].assets||[];
- let done=0;
- for(const f of files){
-  if(f.size>2.5*1024*1024){alert(f.name+' is over 2.5 MB — browser storage limit. Compress it first.');done++;continue}
-  const r=new FileReader();
-  r.onload=()=>{projects[cur].assets.push({name:f.name,data:r.result});
-   if(++done===files.length){try{save()}catch(err){alert('Storage full — remove some images.')}
-    renderAssets();update()}};
-  r.readAsDataURL(f)}
- e.target.value=''};
-document.getElementById('btnFiles').onclick=()=>{renderFiles();renderAssets();drawer.classList.add('open')};
-document.getElementById('drawerClose').onclick=()=>drawer.classList.remove('open');
-document.getElementById('newProject').onclick=()=>{save();
- projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
- cur=projects.length-1;code.value=projects[cur].tex;save();renderTabs();renderFiles();update()};
-// undo / redo history
-let undoStack=[],redoStack=[],lastSnap=projects[cur].tex,snapTimer;
-function snapshot(){if(code.value===lastSnap)return;
- undoStack.push(lastSnap);if(undoStack.length>120)undoStack.shift();
- redoStack=[];lastSnap=code.value}
-code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,2500)});
-function doUndo(){snapshot();if(!undoStack.length)return;
- redoStack.push(code.value);code.value=undoStack.pop();lastSnap=code.value;update();save()}
-function doRedo(){if(!redoStack.length)return;
- undoStack.push(code.value);code.value=redoStack.pop();lastSnap=code.value;update();save()}
-document.getElementById('btnUndo').onclick=doUndo;
-document.getElementById('btnRedo').onclick=doRedo;
-code.addEventListener('keydown',e=>{
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey){e.preventDefault();doUndo()}
- if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==='y'||(e.shiftKey&&e.key.toLowerCase()==='z'))){e.preventDefault();doRedo()}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();openFind()}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='h'){e.preventDefault();openFind(true)}});
-// find & replace
-const findbar=document.getElementById('findbar'),findQ=document.getElementById('findQ'),
- replQ=document.getElementById('replQ'),findCount=document.getElementById('findCount');
-function openFind(replace){findbar.classList.add('open');
- (replace?replQ:findQ).focus();countMatches()}
-function countMatches(){const q=findQ.value;
- if(!q){findCount.textContent='';return 0}
- const n=code.value.split(q).length-1;
- findCount.textContent=n+' match'+(n===1?'':'es');return n}
-findQ.addEventListener('input',countMatches);
-document.getElementById('btnFind').onclick=()=>openFind();
-document.getElementById('findClose').onclick=()=>findbar.classList.remove('open');
-document.getElementById('findNext').onclick=()=>{
- const q=findQ.value;if(!q)return;
- let idx=code.value.indexOf(q,code.selectionEnd);
- if(idx<0)idx=code.value.indexOf(q);
- if(idx<0){findCount.textContent='not found';return}
- code.focus();code.setSelectionRange(idx,idx+q.length);
- const line=code.value.slice(0,idx).split('\n').length;
- code.scrollTop=Math.max(0,(line-4)*22.4);countMatches()};
-document.getElementById('replOne').onclick=()=>{
- const q=findQ.value;if(!q)return;
- const sel=code.value.slice(code.selectionStart,code.selectionEnd);
- if(sel!==q){document.getElementById('findNext').click();return}
- snapshot();
- code.setRangeText(replQ.value,code.selectionStart,code.selectionEnd,'end');
- update();save();countMatches();document.getElementById('findNext').click()};
-document.getElementById('replAll').onclick=()=>{
- const q=findQ.value;if(!q)return;const n=countMatches();if(!n)return;
- snapshot();code.value=code.value.split(q).join(replQ.value);
- update();save();findCount.textContent='replaced '+n};
-findQ.addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('findNext').click()});
-// autosave interval
-const autosaveSel=document.getElementById('autosaveSel');
-autosaveSel.value=localStorage.getItem('texstudio-autosave')||'0';
-let autosaveTimer=null;
-function applyAutosave(){
- localStorage.setItem('texstudio-autosave',autosaveSel.value);
- clearInterval(autosaveTimer);autosaveTimer=null;
- const secs=+autosaveSel.value;
- document.getElementById('stSaved').textContent=secs?
-  '⏱ autosave every '+(secs/60)+' min':'✓ autosaved';
- if(secs)autosaveTimer=setInterval(()=>{save();
-  document.getElementById('stSaved').textContent='✓ autosaved '+
-   new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+
-   ' · every '+(secs/60)+' min'},secs*1000)}
-autosaveSel.onchange=applyAutosave;applyAutosave();
-code.value=projects[cur].tex;save();renderTabs();update()};
- tabs.appendChild(add)}
-function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
-const mathCache=new Map();
-function inline(s){
- const maths=[];
- s=s.replace(/\$\$([^$]*)\$\$|\$([^$]+)\$/g,(m,disp,inl)=>{
-  maths.push({tex:disp??inl,disp:disp!==undefined});return '@@MATH'+(maths.length-1)+'@@'});
- s=esc(s);
- s=s.replace(/\\textbf\{([^}]*)\}/g,'<b>$1</b>').replace(/\\textit\{([^}]*)\}/g,'<i>$1</i>')
-    .replace(/\\emph\{([^}]*)\}/g,'<i>$1</i>').replace(/\\underline\{([^}]*)\}/g,'<u>$1</u>')
-    .replace(/\\(section|subsection|chapter|paragraph)\*?\{([^}]*)\}/g,'<b>$2</b>')
-    .replace(/\\(title|author|date)\{[^}]*\}/g,'')
-    .replace(/\\(maketitle|tableofcontents|newpage|clearpage|noindent|centering)/g,'')
-    .replace(/``/g,'“').replace(/''/g,'”')
-    .replace(/\\text\{([^}]*)\}/g,'$1')
-    .replace(/\\(usepackage|documentclass|geometry|setlength)(\[[^\]]*\])?\{[^}]*\}/g,'')
-    .replace(/\\includegraphics(\[[^\]]*\])?\{([^}]*)\}/g,(m,opt,name)=>{
-      const a=(projects[cur].assets||[]).find(x=>x.name===name);
-      return a?`<img src="${a.data}" alt="${name}" style="max-width:100%;display:block;margin:10px auto;border-radius:8px">`
-              :`<span class="err">🖼️ image not in project folder: ${name}</span>`})
-    .replace(/\\%/g,'%').replace(/\\\\/g,'<br>').replace(/\\,/g,' ')
-    .replace(/\\qquad/g,'&emsp;&emsp;').replace(/\\quad/g,'&emsp;');
- s=s.replace(/@@MATH(\d+)@@/g,(m,i)=>{const{tex,disp}=maths[+i];
-  const key=(disp?'D':'I')+tex;
-  if(mathCache.has(key))return mathCache.get(key);
-  try{const out=katex.renderToString(tex,{displayMode:disp,throwOnError:false});
-   if(mathCache.size<4000)mathCache.set(key,out);return out}
-  catch(e){return '<span class="err">'+esc(tex)+'</span>'}});
- return s}
 function compile(){
  let src=code.value.replace(/(^|[^\\])%.*$/gm,'$1');
  const titleRaw=(src.match(/\\title\{((?:[^{}]|\{[^{}]*\})*)\}/)||[])[1];
@@ -608,15 +315,103 @@ function splitItems(buf){
  if(started)parts.push(cur);
  return parts.map(x=>x.trim()).filter(Boolean);
 }
-let lastLineCount=0,compileTimer=null,countTimer=null;
-let autoCompile=localStorage.getItem('texstudio-autocompile')!=='0';
-function renderAutoBtn(){
- const b=document.getElementById('btnAuto'),c=document.getElementById('btnCompile');
- if(!b)return;
- b.textContent=autoCompile?'⚡ Auto-compile: On':'⚡ Auto-compile: Off';
- b.style.background=autoCompile?'linear-gradient(135deg,var(--acc),#f97316)':'';
- b.style.color=autoCompile?'#1c1206':'';
- c.style.display=autoCompile?'none':''}
+let projects=null;
+try{projects=JSON.parse(localStorage.getItem('texstudio-projects')||'null')}catch(e){}
+if(!projects||!projects.length)projects=[{name:'Statistics notes',tex:TEMPLATES['Statistics notes'].tex}];
+try{const sa=JSON.parse(localStorage.getItem('texstudio-assets')||'[]');
+ projects.forEach((p,i)=>{if(sa[i])p.assets=sa[i]})}catch(e){}
+let cur=0,zoom=16.5,autoCompile=localStorage.getItem('texstudio-autocompile')!=='0';
+const code=document.getElementById('code'),preview=document.getElementById('preview'),
+ lines=document.getElementById('lines'),tabs=document.getElementById('tabs'),
+ drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
+function save(){projects[cur].tex=code.value;
+ try{localStorage.setItem('texstudio-projects',JSON.stringify(projects.map(p=>({name:p.name,tex:p.tex}))));
+  localStorage.setItem('texstudio-assets',JSON.stringify(projects.map(p=>p.assets||[])))}catch(e){}
+ const el=document.getElementById('stSaved');
+ if(el)el.textContent='✓ autosaved '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})}
+function switchProject(i){save();cur=i;code.value=projects[cur].tex;
+ undoStack=[];redoStack=[];lastSnap=code.value;lastLineCount=0;
+ renderTabs();renderFiles();renderAssets();updateNow()}
+function renderTabs(){tabs.innerHTML='';
+ projects.forEach((p,i)=>{const t=document.createElement('div');
+  t.className='tab'+(i===cur?' on':'');t.textContent='📄 '+p.name;
+  t.addEventListener('click',()=>switchProject(i));
+  t.addEventListener('dblclick',()=>{const n=prompt('Rename project',p.name);
+   if(n){p.name=n;save();renderTabs();renderFiles()}});
+  tabs.appendChild(t)});
+ const add=document.createElement('div');add.className='tab';add.textContent='＋ New';
+ add.addEventListener('click',newProject);tabs.appendChild(add)}
+function newProject(){save();
+ projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
+ switchProject(projects.length-1)}
+function renderFiles(){fileList.innerHTML='';
+ projects.forEach((p,i)=>{
+  const row=document.createElement('div');row.className='frow'+(i===cur?' on':'');
+  const words=(p.tex.match(/\S+/g)||[]).length;
+  row.innerHTML=`<div class="fn">📄 ${p.name}<small>${words} words · ${(p.tex.length/1024).toFixed(1)} KB</small></div>`;
+  const mk=(label,title,fn)=>{const b=document.createElement('button');b.textContent=label;b.title=title;
+   b.addEventListener('click',e=>{e.stopPropagation();fn()});row.appendChild(b)};
+  mk('✏️','Rename',()=>{const n=prompt('Rename project',p.name);
+   if(n){p.name=n;save();renderTabs();renderFiles()}});
+  mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,{name:p.name+' copy',tex:p.tex,assets:p.assets});
+   save();renderTabs();renderFiles()});
+  mk('⬇','Export .tex',()=>download(p.name+'.tex',p.tex));
+  mk('🗑️','Delete',()=>{if(projects.length===1)return alert('Keep at least one project.');
+   if(!confirm('Delete "'+p.name+'"?'))return;
+   projects.splice(i,1);cur=Math.max(0,Math.min(cur,projects.length-1));
+   code.value=projects[cur].tex;save();renderTabs();renderFiles();renderAssets();updateNow()});
+  row.addEventListener('click',()=>switchProject(i));
+  fileList.appendChild(row)})}
+function renderAssets(){
+ const box=document.getElementById('assetList');if(!box)return;
+ const assets=projects[cur].assets||[];
+ document.getElementById('folderNote').textContent=
+  '📁 '+projects[cur].name+' / — '+assets.length+' file'+(assets.length===1?'':'s');
+ box.innerHTML=assets.length?'':'<p class="dnote">Folder is empty. Add an image, then tap Insert.</p>';
+ assets.forEach((a,i)=>{
+  const row=document.createElement('div');row.className='frow';
+  row.innerHTML=(a.data.startsWith('data:image')?
+   `<img src="${a.data}" style="width:44px;height:44px;object-fit:cover;border-radius:10px">`:'📄')+
+   `<div class="fn">${a.name}<small>${(a.data.length/1365).toFixed(0)} KB</small></div>`;
+  const ins=document.createElement('button');ins.textContent='Insert';
+  ins.addEventListener('click',()=>{insert('\\includegraphics[width=0.8\\textwidth]{'+a.name+'}');
+   drawer.classList.remove('open')});
+  const del=document.createElement('button');del.textContent='🗑️';
+  del.addEventListener('click',()=>{if(confirm('Remove '+a.name+' from folder?')){
+   projects[cur].assets.splice(i,1);save();renderAssets();update()}});
+  row.append(ins,del);box.appendChild(row)})}
+function download(name,text){const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([text],{type:'text/x-tex'}));
+ a.download=name.replace(/[^\w .-]/g,'');a.click()}
+const mathCache=new Map();
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function inline(s){
+ const maths=[];
+ s=s.replace(/\$\$([^$]*)\$\$|\$([^$]+)\$/g,(m,disp,inl)=>{
+  maths.push({tex:disp??inl,disp:disp!==undefined});return '@@MATH'+(maths.length-1)+'@@'});
+ s=esc(s);
+ s=s.replace(/\\textbf\{([^}]*)\}/g,'<b>$1</b>').replace(/\\textit\{([^}]*)\}/g,'<i>$1</i>')
+    .replace(/\\emph\{([^}]*)\}/g,'<i>$1</i>').replace(/\\underline\{([^}]*)\}/g,'<u>$1</u>')
+    .replace(/\\(section|subsection|chapter|paragraph)\*?\{([^}]*)\}/g,'<b>$2</b>')
+    .replace(/\\(title|author|date)\{[^}]*\}/g,'')
+    .replace(/\\(maketitle|tableofcontents|newpage|clearpage|noindent|centering)/g,'')
+    .replace(/``/g,'“').replace(/''/g,'”')
+    .replace(/\\text\{([^}]*)\}/g,'$1')
+    .replace(/\\(usepackage|documentclass|geometry|setlength)(\[[^\]]*\])?\{[^}]*\}/g,'')
+    .replace(/\\includegraphics(\[[^\]]*\])?\{([^}]*)\}/g,(m,opt,name)=>{
+      const a=(projects[cur].assets||[]).find(x=>x.name===name);
+      return a?`<img src="${a.data}" alt="${name}" style="max-width:100%;display:block;margin:10px auto;border-radius:8px">`
+              :`<span class="err">🖼️ image not in project folder: ${name}</span>`})
+    .replace(/\\%/g,'%').replace(/\\\\/g,'<br>').replace(/\\,/g,' ')
+    .replace(/\\qquad/g,'&emsp;&emsp;').replace(/\\quad/g,'&emsp;');
+ s=s.replace(/@@MATH(\d+)@@/g,(m,i)=>{const{tex,disp}=maths[+i];
+  const key=(disp?'D':'I')+tex;
+  if(mathCache.has(key))return mathCache.get(key);
+  try{const out=katex.renderToString(tex,{displayMode:disp,throwOnError:false});
+   if(mathCache.size<4000)mathCache.set(key,out);return out}
+  catch(e){return '<span class="err">'+esc(tex)+'</span>'}});
+ return s}
+let lastLineCount=0,compileTimer=null,countTimer=null,saveTimer=null;
 function update(){
  const n=code.value.split('\n').length;
  if(n!==lastLineCount){lastLineCount=n;
@@ -627,276 +422,106 @@ function update(){
   document.getElementById('stWords').textContent=(code.value.match(/\S+/g)||[]).length+' words';
   document.getElementById('stChars').textContent=code.value.length+' chars'},900);
  clearTimeout(compileTimer);
- if(autoCompile)compileTimer=setTimeout(()=>{if(window.katex)compile();else update()},code.value.length>20000?900:320);
+ if(autoCompile)compileTimer=setTimeout(()=>{if(window.katex)compile()},code.value.length>20000?900:320);
 }
-function updateNow(){clearTimeout(compileTimer);update();
- if(window.katex)compile()}
-let saveTimer;
-code.addEventListener('input',()=>{update();clearTimeout(saveTimer);saveTimer=setTimeout(save,600)});
+function updateNow(){update();if(window.katex)compile()}
+function insert(text){
+ const s=code.selectionStart,e=code.selectionEnd;
+ code.setRangeText(text,s,e,'end');
+ const brace=text.indexOf('{}');
+ if(brace>=0)code.setSelectionRange(s+brace+1,s+brace+1);
+ code.focus();update();
+ clearTimeout(saveTimer);saveTimer=setTimeout(save,600)}
+let undoStack=[],redoStack=[],lastSnap='',snapTimer=null;
+function snapshot(){if(code.value===lastSnap)return;
+ undoStack.push(lastSnap);if(undoStack.length>80)undoStack.shift();
+ redoStack=[];lastSnap=code.value}
+function doUndo(){snapshot();if(!undoStack.length)return;
+ redoStack.push(code.value);code.value=undoStack.pop();lastSnap=code.value;update();save()}
+function doRedo(){if(!redoStack.length)return;
+ undoStack.push(code.value);code.value=redoStack.pop();lastSnap=code.value;update();save()}
+code.addEventListener('input',()=>{
+ update();
+ clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,2500);
+ clearTimeout(saveTimer);saveTimer=setTimeout(save,900)});
 code.addEventListener('scroll',()=>lines.scrollTop=code.scrollTop);
 code.addEventListener('keydown',e=>{
  if(e.key==='Tab'){e.preventDefault();insert('  ')}
- if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();save();downloadTex()}});
-function insert(text){
- const s=code.selectionStart,e=code.selectionEnd;
- code.value=code.value.slice(0,s)+text+code.value.slice(e);
- const brace=text.indexOf('{}');
- code.selectionStart=code.selectionEnd=s+(brace>=0?brace+1:text.length);
- code.focus();update();save()}
-document.querySelectorAll('[data-ins]').forEach(b=>b.onclick=()=>insert(b.dataset.ins.replace(/\\n/g,'\n')));
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save();download(projects[cur].name+'.tex',code.value)}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey){e.preventDefault();doUndo()}
+ if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==='y'||(e.shiftKey&&e.key.toLowerCase()==='z'))){e.preventDefault();doRedo()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();openFind()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='h'){e.preventDefault();openFind(true)}});
+document.querySelectorAll('[data-ins]').forEach(b=>
+ b.addEventListener('click',()=>insert(b.dataset.ins.replace(/\\n/g,'\n'))));
+document.getElementById('chipImage').addEventListener('click',()=>{
+ renderFiles();renderAssets();drawer.classList.add('open')});
 const symBox=document.getElementById('symbols');
 symBox.innerHTML=SYMBOLS.map(s=>`<button class="sym" data-sym="${s}">${s}</button>`).join('');
-symBox.querySelectorAll('.sym').forEach(b=>b.onclick=()=>{
+symBox.querySelectorAll('.sym').forEach(b=>b.addEventListener('click',()=>{
  const tex=LATEX_SYM[b.dataset.sym]||b.dataset.sym;
- insert(/^[\\^]/.test(tex)?'$'+tex+'$':tex)});
-document.getElementById('btnSymbols').onclick=()=>symBox.classList.toggle('open');
+ insert(/^[\\^]/.test(tex)?'$'+tex+'$':tex)}));
+document.getElementById('btnSymbols').addEventListener('click',()=>symBox.classList.toggle('open'));
 const dlg=document.getElementById('tplDlg');
 document.getElementById('tplList').innerHTML=Object.entries(TEMPLATES).map(([n,t])=>
  `<button class="tpl" data-tpl="${n}">📄 ${n}<small>${t.desc}</small></button>`).join('');
-document.querySelectorAll('[data-tpl]').forEach(b=>b.onclick=()=>{
+document.querySelectorAll('[data-tpl]').forEach(b=>b.addEventListener('click',()=>{
  save();projects.push({name:b.dataset.tpl,tex:TEMPLATES[b.dataset.tpl].tex});
- cur=projects.length-1;// ---- file manager, find/replace, undo, autosave ----
-const drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
-function renderFiles(){
- fileList.innerHTML='';
- projects.forEach((p,i)=>{
-  const row=document.createElement('div');row.className='frow'+(i===cur?' on':'');
-  const words=(p.tex.match(/\S+/g)||[]).length;
-  row.innerHTML=`<div class="fn">📄 ${p.name}<small>${words} words · ${(p.tex.length/1024).toFixed(1)} KB</small></div>`;
-  const mk=(label,title,fn)=>{const b=document.createElement('button');b.textContent=label;b.title=title;
-   b.onclick=e=>{e.stopPropagation();fn()};row.appendChild(b)};
-  mk('✏️','Rename',()=>{const n=prompt('Rename project',p.name);if(n){p.name=n;save();renderTabs();renderFiles()}});
-  mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,{name:p.name+' copy',tex:p.tex});save();renderTabs();renderFiles()});
-  mk('⬇','Export .tex',()=>{const a=document.createElement('a');
-   a.href=URL.createObjectURL(new Blob([p.tex],{type:'text/x-tex'}));
-   a.download=p.name.replace(/[^\w -]/g,'')+'.tex';a.click()});
-  mk('🗑️','Delete',()=>{if(projects.length===1)return alert('Keep at least one project.');
-   if(!confirm('Delete "'+p.name+'"?'))return;
-   projects.splice(i,1);cur=Math.max(0,Math.min(cur,projects.length-1));
-   code.value=projects[cur].tex;save();renderTabs();renderFiles();update()});
-  row.onclick=()=>{save();cur=i;code.value=projects[cur].tex;renderTabs();renderFiles();update()};
-  fileList.appendChild(row)})}
-function renderAssets(){
- const box=document.getElementById('assetList');if(!box)return;
- const assets=projects[cur].assets||[];
- document.getElementById('folderNote').textContent=
-  '📁 '+projects[cur].name+' / — '+assets.length+' file'+(assets.length===1?'':'s');
- box.innerHTML=assets.length?'':'<p class="dnote">Folder is empty. Add an image, then tap Insert.</p>';
- assets.forEach((a,i)=>{
-  const row=document.createElement('div');row.className='frow';
-  row.innerHTML=(a.data.startsWith('data:image')?
-   `<img src="${a.data}" style="width:44px;height:44px;object-fit:cover;border-radius:10px">`:'📄')+
-   `<div class="fn">${a.name}<small>${(a.data.length/1365).toFixed(0)} KB</small></div>`;
-  const ins=document.createElement('button');ins.textContent='Insert';
-  ins.onclick=()=>{insert('\\includegraphics[width=0.8\\textwidth]{'+a.name+'}');
-   drawer.classList.remove('open')};
-  const del=document.createElement('button');del.textContent='🗑️';
-  del.onclick=()=>{if(confirm('Remove '+a.name+' from folder?')){
-   projects[cur].assets.splice(i,1);save();renderAssets();update()}};
-  row.append(ins,del);box.appendChild(row)})}
-document.getElementById('addAsset').onclick=()=>document.getElementById('assetFile').click();
-document.getElementById('assetFile').onchange=e=>{
- const files=[...e.target.files];if(!files.length)return;
- projects[cur].assets=projects[cur].assets||[];
- let done=0;
- for(const f of files){
-  if(f.size>2.5*1024*1024){alert(f.name+' is over 2.5 MB — browser storage limit. Compress it first.');done++;continue}
-  const r=new FileReader();
-  r.onload=()=>{projects[cur].assets.push({name:f.name,data:r.result});
-   if(++done===files.length){try{save()}catch(err){alert('Storage full — remove some images.')}
-    renderAssets();update()}};
-  r.readAsDataURL(f)}
- e.target.value=''};
-document.getElementById('btnFiles').onclick=()=>{renderFiles();renderAssets();drawer.classList.add('open')};
-document.getElementById('drawerClose').onclick=()=>drawer.classList.remove('open');
-document.getElementById('newProject').onclick=()=>{save();
- projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
- cur=projects.length-1;code.value=projects[cur].tex;save();renderTabs();renderFiles();update()};
-// undo / redo history
-let undoStack=[],redoStack=[],lastSnap=projects[cur].tex,snapTimer;
-function snapshot(){if(code.value===lastSnap)return;
- undoStack.push(lastSnap);if(undoStack.length>120)undoStack.shift();
- redoStack=[];lastSnap=code.value}
-code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,2500)});
-function doUndo(){snapshot();if(!undoStack.length)return;
- redoStack.push(code.value);code.value=undoStack.pop();lastSnap=code.value;update();save()}
-function doRedo(){if(!redoStack.length)return;
- undoStack.push(code.value);code.value=redoStack.pop();lastSnap=code.value;update();save()}
-document.getElementById('btnUndo').onclick=doUndo;
-document.getElementById('btnRedo').onclick=doRedo;
-code.addEventListener('keydown',e=>{
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey){e.preventDefault();doUndo()}
- if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==='y'||(e.shiftKey&&e.key.toLowerCase()==='z'))){e.preventDefault();doRedo()}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();openFind()}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='h'){e.preventDefault();openFind(true)}});
-// find & replace
-const findbar=document.getElementById('findbar'),findQ=document.getElementById('findQ'),
- replQ=document.getElementById('replQ'),findCount=document.getElementById('findCount');
-function openFind(replace){findbar.classList.add('open');
- (replace?replQ:findQ).focus();countMatches()}
-function countMatches(){const q=findQ.value;
- if(!q){findCount.textContent='';return 0}
- const n=code.value.split(q).length-1;
- findCount.textContent=n+' match'+(n===1?'':'es');return n}
-findQ.addEventListener('input',countMatches);
-document.getElementById('btnFind').onclick=()=>openFind();
-document.getElementById('findClose').onclick=()=>findbar.classList.remove('open');
-document.getElementById('findNext').onclick=()=>{
- const q=findQ.value;if(!q)return;
- let idx=code.value.indexOf(q,code.selectionEnd);
- if(idx<0)idx=code.value.indexOf(q);
- if(idx<0){findCount.textContent='not found';return}
- code.focus();code.setSelectionRange(idx,idx+q.length);
- const line=code.value.slice(0,idx).split('\n').length;
- code.scrollTop=Math.max(0,(line-4)*22.4);countMatches()};
-document.getElementById('replOne').onclick=()=>{
- const q=findQ.value;if(!q)return;
- const sel=code.value.slice(code.selectionStart,code.selectionEnd);
- if(sel!==q){document.getElementById('findNext').click();return}
- snapshot();
- code.setRangeText(replQ.value,code.selectionStart,code.selectionEnd,'end');
- update();save();countMatches();document.getElementById('findNext').click()};
-document.getElementById('replAll').onclick=()=>{
- const q=findQ.value;if(!q)return;const n=countMatches();if(!n)return;
- snapshot();code.value=code.value.split(q).join(replQ.value);
- update();save();findCount.textContent='replaced '+n};
-findQ.addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('findNext').click()});
-// autosave interval
-const autosaveSel=document.getElementById('autosaveSel');
-autosaveSel.value=localStorage.getItem('texstudio-autosave')||'0';
-let autosaveTimer=null;
-function applyAutosave(){
- localStorage.setItem('texstudio-autosave',autosaveSel.value);
- clearInterval(autosaveTimer);autosaveTimer=null;
- const secs=+autosaveSel.value;
- document.getElementById('stSaved').textContent=secs?
-  '⏱ autosave every '+(secs/60)+' min':'✓ autosaved';
- if(secs)autosaveTimer=setInterval(()=>{save();
-  document.getElementById('stSaved').textContent='✓ autosaved '+
-   new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+
-   ' · every '+(secs/60)+' min'},secs*1000)}
-autosaveSel.onchange=applyAutosave;applyAutosave();
-code.value=projects[cur].tex;save();renderTabs();update();dlg.close()});
-document.getElementById('btnTemplates').onclick=()=>dlg.showModal();
-function downloadTex(){
- const a=document.createElement('a');
- a.href=URL.createObjectURL(new Blob([code.value],{type:'text/x-tex'}));
- a.download=projects[cur].name.replace(/[^\w -]/g,'')+'.tex';a.click()}
-document.getElementById('btnSave').onclick=()=>{save();downloadTex()};
-document.getElementById('btnPdf').onclick=()=>{compile();setTimeout(()=>window.print(),150)};
-document.getElementById('btnOpen').onclick=()=>document.getElementById('file').click();
-document.getElementById('file').onchange=e=>{const f=e.target.files[0];if(!f)return;
+ dlg.close();switchProject(projects.length-1)}));
+document.getElementById('btnTemplates').addEventListener('click',()=>dlg.showModal());
+document.getElementById('btnSave').addEventListener('click',()=>{save();download(projects[cur].name+'.tex',code.value)});
+document.getElementById('btnPdf').addEventListener('click',()=>{compile();setTimeout(()=>window.print(),150)});
+document.getElementById('btnOpen').addEventListener('click',()=>document.getElementById('file').click());
+document.getElementById('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
  f.text().then(t=>{save();projects.push({name:f.name.replace(/\.tex$/,''),tex:t});
-  cur=projects.length-1;code.value=t;save();renderTabs();update()})};
-document.getElementById('zoomIn').onclick=()=>{zoom=Math.min(24,zoom+1.5);compile()};
-document.getElementById('zoomOut').onclick=()=>{zoom=Math.max(12,zoom-1.5);compile()};
-// ---- file manager, find/replace, undo, autosave ----
-const drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
-function renderFiles(){
- fileList.innerHTML='';
- projects.forEach((p,i)=>{
-  const row=document.createElement('div');row.className='frow'+(i===cur?' on':'');
-  const words=(p.tex.match(/\S+/g)||[]).length;
-  row.innerHTML=`<div class="fn">📄 ${p.name}<small>${words} words · ${(p.tex.length/1024).toFixed(1)} KB</small></div>`;
-  const mk=(label,title,fn)=>{const b=document.createElement('button');b.textContent=label;b.title=title;
-   b.onclick=e=>{e.stopPropagation();fn()};row.appendChild(b)};
-  mk('✏️','Rename',()=>{const n=prompt('Rename project',p.name);if(n){p.name=n;save();renderTabs();renderFiles()}});
-  mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,{name:p.name+' copy',tex:p.tex});save();renderTabs();renderFiles()});
-  mk('⬇','Export .tex',()=>{const a=document.createElement('a');
-   a.href=URL.createObjectURL(new Blob([p.tex],{type:'text/x-tex'}));
-   a.download=p.name.replace(/[^\w -]/g,'')+'.tex';a.click()});
-  mk('🗑️','Delete',()=>{if(projects.length===1)return alert('Keep at least one project.');
-   if(!confirm('Delete "'+p.name+'"?'))return;
-   projects.splice(i,1);cur=Math.max(0,Math.min(cur,projects.length-1));
-   code.value=projects[cur].tex;save();renderTabs();renderFiles();update()});
-  row.onclick=()=>{save();cur=i;code.value=projects[cur].tex;renderTabs();renderFiles();update()};
-  fileList.appendChild(row)})}
-function renderAssets(){
- const box=document.getElementById('assetList');if(!box)return;
- const assets=projects[cur].assets||[];
- document.getElementById('folderNote').textContent=
-  '📁 '+projects[cur].name+' / — '+assets.length+' file'+(assets.length===1?'':'s');
- box.innerHTML=assets.length?'':'<p class="dnote">Folder is empty. Add an image, then tap Insert.</p>';
- assets.forEach((a,i)=>{
-  const row=document.createElement('div');row.className='frow';
-  row.innerHTML=(a.data.startsWith('data:image')?
-   `<img src="${a.data}" style="width:44px;height:44px;object-fit:cover;border-radius:10px">`:'📄')+
-   `<div class="fn">${a.name}<small>${(a.data.length/1365).toFixed(0)} KB</small></div>`;
-  const ins=document.createElement('button');ins.textContent='Insert';
-  ins.onclick=()=>{insert('\\includegraphics[width=0.8\\textwidth]{'+a.name+'}');
-   drawer.classList.remove('open')};
-  const del=document.createElement('button');del.textContent='🗑️';
-  del.onclick=()=>{if(confirm('Remove '+a.name+' from folder?')){
-   projects[cur].assets.splice(i,1);save();renderAssets();update()}};
-  row.append(ins,del);box.appendChild(row)})}
-document.getElementById('addAsset').onclick=()=>document.getElementById('assetFile').click();
-document.getElementById('assetFile').onchange=e=>{
+  switchProject(projects.length-1)})});
+document.getElementById('zoomIn').addEventListener('click',()=>{zoom=Math.min(24,zoom+1.5);compile()});
+document.getElementById('zoomOut').addEventListener('click',()=>{zoom=Math.max(12,zoom-1.5);compile()});
+document.getElementById('btnFiles').addEventListener('click',()=>{
+ renderFiles();renderAssets();drawer.classList.add('open')});
+document.getElementById('drawerClose').addEventListener('click',()=>drawer.classList.remove('open'));
+document.getElementById('newProject').addEventListener('click',newProject);
+document.getElementById('btnUndo').addEventListener('click',doUndo);
+document.getElementById('btnRedo').addEventListener('click',doRedo);
+document.getElementById('addAsset').addEventListener('click',()=>document.getElementById('assetFile').click());
+document.getElementById('assetFile').addEventListener('change',e=>{
  const files=[...e.target.files];if(!files.length)return;
- projects[cur].assets=projects[cur].assets||[];
- let done=0;
+ projects[cur].assets=projects[cur].assets||[];let done=0;
  for(const f of files){
-  if(f.size>2.5*1024*1024){alert(f.name+' is over 2.5 MB — browser storage limit. Compress it first.');done++;continue}
+  if(f.size>2.5*1024*1024){alert(f.name+' is over 2.5 MB — compress it first.');done++;continue}
   const r=new FileReader();
   r.onload=()=>{projects[cur].assets.push({name:f.name,data:r.result});
-   if(++done===files.length){try{save()}catch(err){alert('Storage full — remove some images.')}
-    renderAssets();update()}};
+   if(++done===files.length){save();renderAssets();update()}};
   r.readAsDataURL(f)}
- e.target.value=''};
-document.getElementById('btnFiles').onclick=()=>{renderFiles();renderAssets();drawer.classList.add('open')};
-document.getElementById('drawerClose').onclick=()=>drawer.classList.remove('open');
-document.getElementById('newProject').onclick=()=>{save();
- projects.push({name:'Untitled '+(projects.length+1),tex:TEMPLATES['Blank document'].tex});
- cur=projects.length-1;code.value=projects[cur].tex;save();renderTabs();renderFiles();update()};
-// undo / redo history
-let undoStack=[],redoStack=[],lastSnap=projects[cur].tex,snapTimer;
-function snapshot(){if(code.value===lastSnap)return;
- undoStack.push(lastSnap);if(undoStack.length>120)undoStack.shift();
- redoStack=[];lastSnap=code.value}
-code.addEventListener('input',()=>{clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,2500)});
-function doUndo(){snapshot();if(!undoStack.length)return;
- redoStack.push(code.value);code.value=undoStack.pop();lastSnap=code.value;update();save()}
-function doRedo(){if(!redoStack.length)return;
- undoStack.push(code.value);code.value=redoStack.pop();lastSnap=code.value;update();save()}
-document.getElementById('btnUndo').onclick=doUndo;
-document.getElementById('btnRedo').onclick=doRedo;
-code.addEventListener('keydown',e=>{
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey){e.preventDefault();doUndo()}
- if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==='y'||(e.shiftKey&&e.key.toLowerCase()==='z'))){e.preventDefault();doRedo()}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();openFind()}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='h'){e.preventDefault();openFind(true)}});
-// find & replace
+ e.target.value=''});
 const findbar=document.getElementById('findbar'),findQ=document.getElementById('findQ'),
  replQ=document.getElementById('replQ'),findCount=document.getElementById('findCount');
-function openFind(replace){findbar.classList.add('open');
- (replace?replQ:findQ).focus();countMatches()}
+function openFind(replace){findbar.classList.add('open');(replace?replQ:findQ).focus();countMatches()}
 function countMatches(){const q=findQ.value;
  if(!q){findCount.textContent='';return 0}
  const n=code.value.split(q).length-1;
  findCount.textContent=n+' match'+(n===1?'':'es');return n}
 findQ.addEventListener('input',countMatches);
-document.getElementById('btnFind').onclick=()=>openFind();
-document.getElementById('findClose').onclick=()=>findbar.classList.remove('open');
-document.getElementById('findNext').onclick=()=>{
- const q=findQ.value;if(!q)return;
+document.getElementById('btnFind').addEventListener('click',()=>openFind());
+document.getElementById('findClose').addEventListener('click',()=>findbar.classList.remove('open'));
+function findNext(){const q=findQ.value;if(!q)return;
  let idx=code.value.indexOf(q,code.selectionEnd);
  if(idx<0)idx=code.value.indexOf(q);
  if(idx<0){findCount.textContent='not found';return}
  code.focus();code.setSelectionRange(idx,idx+q.length);
  const line=code.value.slice(0,idx).split('\n').length;
- code.scrollTop=Math.max(0,(line-4)*22.4);countMatches()};
-document.getElementById('replOne').onclick=()=>{
+ code.scrollTop=Math.max(0,(line-4)*26.4);countMatches()}
+document.getElementById('findNext').addEventListener('click',findNext);
+findQ.addEventListener('keydown',e=>{if(e.key==='Enter')findNext()});
+document.getElementById('replOne').addEventListener('click',()=>{
  const q=findQ.value;if(!q)return;
- const sel=code.value.slice(code.selectionStart,code.selectionEnd);
- if(sel!==q){document.getElementById('findNext').click();return}
- snapshot();
- code.setRangeText(replQ.value,code.selectionStart,code.selectionEnd,'end');
- update();save();countMatches();document.getElementById('findNext').click()};
-document.getElementById('replAll').onclick=()=>{
+ if(code.value.slice(code.selectionStart,code.selectionEnd)!==q){findNext();return}
+ snapshot();code.setRangeText(replQ.value,code.selectionStart,code.selectionEnd,'end');
+ update();save();countMatches();findNext()});
+document.getElementById('replAll').addEventListener('click',()=>{
  const q=findQ.value;if(!q)return;const n=countMatches();if(!n)return;
  snapshot();code.value=code.value.split(q).join(replQ.value);
- update();save();findCount.textContent='replaced '+n};
-findQ.addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('findNext').click()});
-// autosave interval
+ update();save();findCount.textContent='replaced '+n});
 const autosaveSel=document.getElementById('autosaveSel');
 autosaveSel.value=localStorage.getItem('texstudio-autosave')||'0';
 let autosaveTimer=null;
@@ -904,21 +529,27 @@ function applyAutosave(){
  localStorage.setItem('texstudio-autosave',autosaveSel.value);
  clearInterval(autosaveTimer);autosaveTimer=null;
  const secs=+autosaveSel.value;
- document.getElementById('stSaved').textContent=secs?
-  '⏱ autosave every '+(secs/60)+' min':'✓ autosaved';
- if(secs)autosaveTimer=setInterval(()=>{save();
-  document.getElementById('stSaved').textContent='✓ autosaved '+
-   new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+
-   ' · every '+(secs/60)+' min'},secs*1000)}
-autosaveSel.onchange=applyAutosave;applyAutosave();
-code.value=projects[cur].tex;
+ if(secs)autosaveTimer=setInterval(save,secs*1000)}
+autosaveSel.addEventListener('change',applyAutosave);applyAutosave();
+function renderAutoBtn(){
+ const b=document.getElementById('btnAuto'),c=document.getElementById('btnCompile');
+ b.textContent=autoCompile?'⚡ Auto-compile: On':'⚡ Auto-compile: Off';
+ b.style.background=autoCompile?'linear-gradient(135deg,var(--acc),#f97316)':'';
+ b.style.color=autoCompile?'#1c1206':'';
+ c.style.display=autoCompile?'none':''}
+document.getElementById('btnAuto').addEventListener('click',()=>{
+ autoCompile=!autoCompile;
+ localStorage.setItem('texstudio-autocompile',autoCompile?'1':'0');
+ renderAutoBtn();if(autoCompile)compile()});
+document.getElementById('btnCompile').addEventListener('click',()=>compile());
+renderAutoBtn();
+code.value=projects[cur].tex;lastSnap=code.value;
 if(new URLSearchParams(location.search).has('demo'))code.value=
 '\\title{\\textbf{Objective Type Questions: Real Analysis}}\n\\begin{document}\n\\maketitle\n'+
 '\\section*{Section 1: Fill in the Blanks}\n\\begin{multicols}{2}\n\\begin{enumerate}\n'+
 '\\item A set is bounded \\textbf{below}.\n\\item $\\sqrt{2}$ is \\textbf{irrational}.\n'+
-'\\item Limit point of $\\left\\{ \\frac{1}{n} : n \\in \\mathbb{N} \\right\\}$ is \\textbf{0}.\n\\end{enumerate}\n'+
+'\\item (c) $2^n < n$ is false.\n\\end{enumerate}\n'+
 '\\columnbreak\n\\section*{Section 2: True/False}\n\\begin{enumerate}[start=4]\n'+
-'\\item Every finite set is closed. \\textbf{(T)}\n\\item Nested:\n\\begin{enumerate}[label=(\\alph*)]\n'+
-'\\item one\n\\item two\n\\end{enumerate}\n\\textbf{Answer: (a)}\n\\end{enumerate}\n\\end{multicols}\n\\end{document}';
-renderTabs();update();
+'\\item Every finite set is closed. \\textbf{(T)}\n\\end{enumerate}\n\\end{multicols}\n\\end{document}';
+renderTabs();renderFiles();renderAssets();updateNow();
 </script></body></html>
