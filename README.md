@@ -1,0 +1,5 @@
+# TeX Studio Thirtéèn
+
+Rich LaTeX editor in the browser: live preview with KaTeX math, templates, symbol palette, multiple projects with autosave, open/save .tex, PDF export. Everything unlocked, no ads.
+
+Made with ❤️ by Thirtéèn
