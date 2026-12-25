@@ -77,6 +77,18 @@ dialog h3{margin:0 0 12px}
 #findbar input{flex:1 1 130px;min-width:0;background:#0a0e16;border:1px solid var(--line);color:var(--ink);
  border-radius:11px;padding:9px 12px;font-size:14px;outline:none}
 #findCount{font-size:12.5px;color:var(--mut);font-weight:750}
+.treebar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.treebar button{flex:1;padding:8px 6px;font-size:12px}
+#treeSearch{width:100%;background:#0a0e16;border:1px solid var(--line);color:var(--ink);
+ border-radius:11px;padding:9px 12px;font-size:14px;outline:none;margin-bottom:6px}
+.trow{display:flex;align-items:center;gap:6px;padding:8px 9px;border-radius:11px;cursor:pointer;font-size:13.5px;font-weight:700}
+.trow:hover{background:rgba(255,255,255,.05)}
+.trow.on{background:rgba(245,158,11,.16);outline:1px solid var(--acc)}
+.trow .tn{flex:1;word-break:break-all}
+.trow .tn small{display:block;color:var(--mut);font-weight:650;font-size:10.5px}
+.trow button{padding:4px 7px;font-size:11.5px;border-radius:8px}
+.tmain{color:var(--acc);font-size:11px;font-weight:900}
+#drawer.dragover{outline:3px dashed var(--acc);outline-offset:-8px}
 #drawer{position:fixed;top:0;left:0;bottom:0;width:min(86vw,330px);z-index:20;background:var(--panel2);
  border-right:1px solid var(--line);padding:16px;transform:translateX(-105%);transition:transform .25s;
  overflow-y:auto;box-shadow:20px 0 50px rgba(0,0,0,.45);visibility:hidden;pointer-events:none}
@@ -121,10 +133,15 @@ dialog h3{margin:0 0 12px}
  <div class="dhead"><b>🗂️ Project files</b><button id="drawerClose">✕</button></div>
  <div id="fileList"></div>
  <button id="newProject" class="primary" style="width:100%;margin-top:10px">＋ New project</button>
- <div class="dhead" style="margin-top:18px"><b>📁 Project folder</b></div>
- <p class="dnote" id="folderNote">Images & files for the current project. Insert into document with one tap.</p>
+ <div class="dhead" style="margin-top:18px"><b>📁 Project files</b></div>
+ <p class="dnote" id="folderNote">Like Overleaf: folders, .tex files, images. ⭐ = main document. Drag & drop files here to upload.</p>
+ <input id="treeSearch" placeholder="🔍 Search files…" aria-label="Search files">
+ <div class="treebar">
+  <button id="newFile">📄 New file</button>
+  <button id="newFolder">📁 New folder</button>
+  <button id="addAsset">⬆ Upload</button>
+ </div>
  <div id="assetList"></div>
- <button id="addAsset" style="width:100%;margin-top:8px">🖼️ Add image / file</button>
  <input type="file" id="assetFile" accept="image/*,.tex,.txt,.bib" multiple hidden>
  <div class="dhead" style="margin-top:18px"><b>⚙️ Autosave</b></div>
  <label class="drow">Save every
@@ -249,10 +266,27 @@ Hello, LaTeX!
 const SYMBOLS=['α','β','γ','δ','ε','θ','λ','μ','π','σ','φ','ω','Γ','Δ','Σ','Ω','∞','∑','∏','∫','√','∂','∇','±','×','÷','≤','≥','≠','≈','→','←','↔','⇒','∈','∉','⊂','∪','∩','∀','∃','∅','°','′','″','½','¼','¾'];
 const LATEX_SYM={'α':'\\alpha','β':'\\beta','γ':'\\gamma','δ':'\\delta','ε':'\\epsilon','θ':'\\theta','λ':'\\lambda','μ':'\\mu','π':'\\pi','σ':'\\sigma','φ':'\\phi','ω':'\\omega','Γ':'\\Gamma','Δ':'\\Delta','Σ':'\\Sigma','Ω':'\\Omega','∞':'\\infty','∑':'\\sum','∏':'\\prod','∫':'\\int','√':'\\sqrt{}','∂':'\\partial','∇':'\\nabla','±':'\\pm','×':'\\times','÷':'\\div','≤':'\\leq','≥':'\\geq','≠':'\\neq','≈':'\\approx','→':'\\to','←':'\\leftarrow','↔':'\\leftrightarrow','⇒':'\\Rightarrow','∈':'\\in','∉':'\\notin','⊂':'\\subset','∪':'\\cup','∩':'\\cap','∀':'\\forall','∃':'\\exists','∅':'\\emptyset','°':'^\\circ','′':"'",'″':'""','½':'\\frac{1}{2}','¼':'\\frac{1}{4}','¾':'\\frac{3}{4}'};
 let lastCompiledSrc=null;
+function fileContent(path,live){
+ const pr=projects[cur];
+ if(live!==false&&pr.curFile===path)return code.value;
+ if(path==='main.tex')return pr.tex;
+ const f=(pr.files||[]).find(x=>x.path===path);
+ return f?f.tex:null}
+function resolveInputs(src,depth){
+ if(depth>5)return src;
+ return src.replace(/\\(?:input|include)\{([^}]*)\}/g,(m,name)=>{
+  let path=name.trim();if(!/\.[a-z]+$/i.test(path))path+='.tex';
+  const c=fileContent(path)??fileContent(path.split('/').pop());
+  return c===null?('\\textbf{[missing file: '+path+']}'):resolveInputs(c,depth+1)})}
+function compileSource(){
+ const pr=projects[cur];pr.main=pr.main||'main.tex';
+ const main=fileContent(pr.main);
+ return resolveInputs(main===null?code.value:main,0)}
 function compile(){
- if(code.value===lastCompiledSrc)return;
- lastCompiledSrc=code.value;
- let src=code.value.replace(/(^|[^\\])%.*$/gm,'$1');
+ const full=compileSource();
+ if(full===lastCompiledSrc)return;
+ lastCompiledSrc=full;
+ let src=full.replace(/(^|[^\\])%.*$/gm,'$1');
  const titleRaw=(src.match(/\\title\{((?:[^{}]|\{[^{}]*\})*)\}/)||[])[1];
  const authorRaw=(src.match(/\\author\{((?:[^{}]|\{[^{}]*\})*)\}/)||[])[1];
  const body=(src.match(/\\begin\{document\}([\s\S]*?)\\end\{document\}/)||[])[1]??src;
@@ -337,17 +371,22 @@ try{projects=JSON.parse(localStorage.getItem('texstudio-projects')||'null')}catc
 if(!projects||!projects.length)projects=[{name:'Statistics notes',tex:TEMPLATES['Statistics notes'].tex}];
 try{const sa=JSON.parse(localStorage.getItem('texstudio-assets')||'[]');
  projects.forEach((p,i)=>{if(sa[i])p.assets=sa[i]})}catch(e){}
+projects.forEach(pr=>{pr.files=pr.files||[];pr.folders=pr.folders||[];
+ pr.main=pr.main||'main.tex';pr.curFile=pr.curFile||'main.tex';pr.assets=pr.assets||[]});
 let cur=0,zoom=16.5,autoCompile=localStorage.getItem('texstudio-autocompile')!=='0';
 const code=document.getElementById('code'),preview=document.getElementById('preview'),
  lines=document.getElementById('lines'),tabs=document.getElementById('tabs'),
  drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
 let assetsDirty=true;
-function save(){projects[cur].tex=code.value;
- try{localStorage.setItem('texstudio-projects',JSON.stringify(projects.map(p=>({name:p.name,tex:p.tex,closed:!!p.closed}))));
+function save(){const pr=projects[cur];
+ if(pr.curFile==='main.tex')pr.tex=code.value;
+ else{const f=(pr.files||[]).find(x=>x.path===pr.curFile);if(f)f.tex=code.value}
+ try{localStorage.setItem('texstudio-projects',JSON.stringify(projects.map(p=>({name:p.name,tex:p.tex,
+  closed:!!p.closed,files:p.files||[],folders:p.folders||[],main:p.main||'main.tex',curFile:p.curFile||'main.tex'}))));
   if(assetsDirty){localStorage.setItem('texstudio-assets',JSON.stringify(projects.map(p=>p.assets||[])));assetsDirty=false}}catch(e){}
  const el=document.getElementById('stSaved');
  if(el)el.textContent='✓ autosaved '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})}
-function switchProject(i){save();cur=i;projects[cur].closed=false;code.value=projects[cur].tex;
+function switchProject(i){save();cur=i;projects[cur].closed=false;code.value=fileContent(projects[cur].curFile||'main.tex',false)??projects[cur].tex;
  undoStack=[];redoStack=[];lastSnap=code.value;lastLineCount=0;
  renderTabs();renderFiles();renderAssets();updateNow()}
 function closeProject(i){
@@ -384,33 +423,119 @@ function renderFiles(){fileList.innerHTML='';
    b.addEventListener('click',e=>{e.stopPropagation();fn()});row.appendChild(b)};
   mk('✏️','Rename',()=>{const n=prompt('Rename project',p.name);
    if(n){p.name=n;save();renderTabs();renderFiles()}});
-  mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,{name:p.name+' copy',tex:p.tex,assets:p.assets});assetsDirty=true;
+  mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,JSON.parse(JSON.stringify({...p,name:p.name+' copy'})));assetsDirty=true;
    save();renderTabs();renderFiles()});
   mk('⬇','Export .tex',()=>download(p.name+'.tex',p.tex));
   mk('🗑️','Delete',()=>{if(projects.length===1)return alert('Keep at least one project.');
    if(!confirm('Delete "'+p.name+'"?'))return;
    projects.splice(i,1);assetsDirty=true;cur=Math.max(0,Math.min(cur,projects.length-1));
-   code.value=projects[cur].tex;save();renderTabs();renderFiles();renderAssets();updateNow()});
+   code.value=fileContent(projects[cur].curFile||'main.tex',false)??projects[cur].tex;save();renderTabs();renderFiles();renderAssets();updateNow()});
   row.addEventListener('click',()=>switchProject(i));
   fileList.appendChild(row)})}
+const collapsedFolders=new Set();
+let treeQuery='';
+function allPaths(){
+ const pr=projects[cur],out=[{path:'main.tex',kind:'tex'}];
+ (pr.files||[]).forEach(f=>out.push({path:f.path,kind:'tex'}));
+ (pr.assets||[]).forEach((a,i)=>out.push({path:a.name,kind:a.data.startsWith('data:image')?'image':'asset',idx:i}));
+ return out}
+function openFile(path){
+ save();const pr=projects[cur];pr.curFile=path;
+ code.value=fileContent(path,false)??'';undoStack=[];redoStack=[];lastSnap=code.value;lastLineCount=0;
+ lastCompiledSrc=null;save();renderAssets();updateNow();drawer.classList.remove('open');code.focus()}
 function renderAssets(){
  const box=document.getElementById('assetList');if(!box)return;
- const assets=projects[cur].assets||[];
+ const pr=projects[cur];pr.files=pr.files||[];pr.folders=pr.folders||[];pr.assets=pr.assets||[];
+ const items=allPaths().filter(x=>!treeQuery||x.path.toLowerCase().includes(treeQuery));
  document.getElementById('folderNote').textContent=
-  '📁 '+projects[cur].name+' / — '+assets.length+' file'+(assets.length===1?'':'s');
- box.innerHTML=assets.length?'':'<p class="dnote">Folder is empty. Add an image, then tap Insert.</p>';
- assets.forEach((a,i)=>{
-  const row=document.createElement('div');row.className='frow';
-  row.innerHTML=(a.data.startsWith('data:image')?
-   `<img src="${a.data}" style="width:44px;height:44px;object-fit:cover;border-radius:10px">`:'📄')+
-   `<div class="fn">${a.name}<small>${(a.data.length/1365).toFixed(0)} KB</small></div>`;
-  const ins=document.createElement('button');ins.textContent='Insert';
-  ins.addEventListener('click',()=>{insert('\\includegraphics[width=0.8\\textwidth]{'+a.name+'}');
-   drawer.classList.remove('open')});
-  const del=document.createElement('button');del.textContent='🗑️';
-  del.addEventListener('click',()=>{if(confirm('Remove '+a.name+' from folder?')){
-   projects[cur].assets.splice(i,1);assetsDirty=true;save();renderAssets();update()}});
-  row.append(ins,del);box.appendChild(row)})}
+  '📁 '+pr.name+' — '+allPaths().length+' files · ⭐ main: '+(pr.main||'main.tex')+' · editing: '+(pr.curFile||'main.tex');
+ box.innerHTML='';
+ const folders=new Set(pr.folders);
+ items.forEach(x=>{const parts=x.path.split('/');for(let i=1;i<parts.length;i++)folders.add(parts.slice(0,i).join('/'))});
+ const sorted=[...folders].sort();
+ const hidden=path=>sorted.some(f=>collapsedFolders.has(f)&&path.startsWith(f+'/'));
+ const mkBtn=(row,label,title,fn)=>{const b=document.createElement('button');b.textContent=label;b.title=title;
+  b.addEventListener('click',e=>{e.stopPropagation();fn()});row.appendChild(b);return b};
+ sorted.forEach(f=>{
+  if(treeQuery&&!items.some(x=>x.path.startsWith(f+'/')))return;
+  if(hidden(f))return;
+  const row=document.createElement('div');row.className='trow';
+  row.style.paddingLeft=(9+(f.split('/').length-1)*16)+'px';
+  row.innerHTML='<span>'+(collapsedFolders.has(f)?'📁':'📂')+'</span><span class="tn">'+f.split('/').pop()+'</span>';
+  mkBtn(row,'📄','New file in folder',()=>newFilePrompt(f));
+  mkBtn(row,'✏️','Rename folder',()=>{
+   const n=prompt('Rename folder',f);if(!n)return;
+   const nn=n.replace(/^\/+|\/+$/g,'');
+   pr.folders=pr.folders.map(x=>x===f||x.startsWith(f+'/')?nn+x.slice(f.length):x);
+   pr.files.forEach(x=>{if(x.path.startsWith(f+'/'))x.path=nn+x.path.slice(f.length)});
+   pr.assets.forEach(x=>{if(x.name.startsWith(f+'/'))x.name=nn+x.name.slice(f.length)});
+   if(pr.main.startsWith(f+'/'))pr.main=nn+pr.main.slice(f.length);
+   if(pr.curFile.startsWith(f+'/'))pr.curFile=nn+pr.curFile.slice(f.length);
+   assetsDirty=true;save();renderAssets()});
+  mkBtn(row,'🗑️','Delete folder',()=>{
+   if(!confirm('Delete folder "'+f+'" and everything inside?'))return;
+   pr.folders=pr.folders.filter(x=>x!==f&&!x.startsWith(f+'/'));
+   pr.files=pr.files.filter(x=>!x.path.startsWith(f+'/'));
+   pr.assets=pr.assets.filter(x=>!x.name.startsWith(f+'/'));assetsDirty=true;
+   if(pr.curFile.startsWith(f+'/')){pr.curFile='main.tex';code.value=pr.tex}
+   if(pr.main.startsWith(f+'/'))pr.main='main.tex';
+   save();renderAssets();updateNow()});
+  row.addEventListener('click',()=>{
+   collapsedFolders.has(f)?collapsedFolders.delete(f):collapsedFolders.add(f);renderAssets()});
+  box.appendChild(row)});
+ items.sort((a,b)=>a.path.localeCompare(b.path)).forEach(x=>{
+  if(hidden(x.path))return;
+  const depth=x.path.split('/').length-1;
+  const row=document.createElement('div');
+  row.className='trow'+(pr.curFile===x.path?' on':'');
+  row.style.paddingLeft=(9+depth*16)+'px';
+  const icon=x.kind==='image'?'🖼️':x.path.endsWith('.bib')?'📚':x.path.endsWith('.tex')?'📄':'📎';
+  const size=x.kind==='asset'||x.kind==='image'
+   ?(pr.assets[x.idx].data.length/1365).toFixed(0)+' KB'
+   :(((fileContent(x.path)||'').length)/1024).toFixed(1)+' KB';
+  row.innerHTML='<span>'+icon+'</span><span class="tn">'+x.path.split('/').pop()+
+   (pr.main===x.path?' <span class="tmain">⭐ MAIN</span>':'')+'<small>'+x.path+' · '+size+'</small></span>';
+  if(x.kind==='tex'){
+   if(pr.main!==x.path)mkBtn(row,'⭐','Set as main document',()=>{
+    save();pr.main=x.path;lastCompiledSrc=null;save();renderAssets();updateNow()});
+   if(x.path!=='main.tex'){
+    mkBtn(row,'✏️','Rename / move',()=>{
+     const n=prompt('Rename / move file (use / for folders)',x.path);if(!n)return;
+     const nn=n.replace(/^\/+/,'');
+     if(allPaths().some(y=>y.path===nn))return alert('A file with that path already exists.');
+     const f=pr.files.find(y=>y.path===x.path);if(f)f.path=nn;
+     if(pr.main===x.path)pr.main=nn;if(pr.curFile===x.path)pr.curFile=nn;
+     save();renderAssets()});
+    mkBtn(row,'🗑️','Delete file',()=>{
+     if(!confirm('Delete '+x.path+'?'))return;
+     pr.files=pr.files.filter(y=>y.path!==x.path);
+     if(pr.main===x.path)pr.main='main.tex';
+     if(pr.curFile===x.path){pr.curFile='main.tex';code.value=pr.tex}
+     save();renderAssets();updateNow()})}
+   row.addEventListener('click',()=>openFile(x.path));
+  }else{
+   mkBtn(row,'Insert','Insert into document',()=>{
+    insert(x.kind==='image'?'\\includegraphics[width=0.8\\textwidth]{'+x.path+'}':'\\input{'+x.path+'}');
+    drawer.classList.remove('open')});
+   mkBtn(row,'✏️','Rename / move',()=>{
+    const n=prompt('Rename / move file (use / for folders)',x.path);if(!n)return;
+    pr.assets[x.idx].name=n.replace(/^\/+/,'');assetsDirty=true;save();renderAssets()});
+   mkBtn(row,'🗑️','Delete file',()=>{
+    if(!confirm('Delete '+x.path+'?'))return;
+    pr.assets.splice(x.idx,1);assetsDirty=true;save();renderAssets();update()});
+  }
+  box.appendChild(row)});
+ if(!box.children.length)box.innerHTML='<p class="dnote">No files match.</p>'}
+function newFilePrompt(folder){
+ const n=prompt('New file name'+(folder?' in '+folder+'/':'')+'\nUse / for folders, e.g. chapters/intro.tex',
+  folder?folder+'/':'');
+ if(!n)return;
+ let path=n.replace(/^\/+/,'');if(!/\.[a-z]+$/i.test(path))path+='.tex';
+ const pr=projects[cur];
+ if(allPaths().some(x=>x.path===path))return alert('That file already exists.');
+ save();
+ if(/\.tex$/i.test(path)){pr.files.push({path,tex:'% '+path+'\n'});save();renderAssets();openFile(path)}
+ else{pr.files.push({path,tex:''});save();renderAssets()}}
 function download(name,text){const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([text],{type:'text/x-tex'}));
  a.download=name.replace(/[^\w .-]/g,'');a.click()}
@@ -430,7 +555,7 @@ function inline(s){
     .replace(/\\text\{([^}]*)\}/g,'$1')
     .replace(/\\(usepackage|documentclass|geometry|setlength)(\[[^\]]*\])?\{[^}]*\}/g,'')
     .replace(/\\includegraphics(\[[^\]]*\])?\{([^}]*)\}/g,(m,opt,name)=>{
-      const a=(projects[cur].assets||[]).find(x=>x.name===name);
+      const a=(projects[cur].assets||[]).find(x=>x.name===name||x.name.split('/').pop()===name.split('/').pop());
       return a?`<img src="${a.data}" alt="${name}" style="max-width:100%;display:block;margin:10px auto;border-radius:8px">`
               :`<span class="err">🖼️ image not in project folder: ${name}</span>`})
     .replace(/\\%/g,'%').replace(/\\\\/g,'<br>').replace(/\\,/g,' ')
@@ -492,6 +617,45 @@ const SUGGESTIONS=[
  ['\\hspace{}','Horizontal space'],['\\vspace{}','Vertical space'],['\\noindent','No indent'],
  ['\\centering','Centre following'],['\\small','Small text'],['\\large','Large text'],['\\Large','Larger text'],
  ['\\color{}','Colour'],['\\textcolor{}{}','Coloured text']];
+
+const PACKAGES=[
+ ['amsmath','Advanced maths'],['amssymb','Maths symbols'],['amsthm','Theorems & proofs'],
+ ['mathtools','amsmath extensions'],['physics','Physics notation'],['bm','Bold maths'],
+ ['cancel','Cancel terms'],['siunitx','Units & numbers'],['mathrsfs','Script letters'],
+ ['dsfont','Double-stroke'],['bbm','Blackboard bold'],['stmaryrd','Extra symbols'],
+ ['wasysym','Extra symbols'],['textcomp','Text symbols'],['gensymb','Degree etc.'],
+ ['graphicx','Images'],['xcolor','Colours'],['geometry','Page margins'],['hyperref','Links & PDF bookmarks'],
+ ['booktabs','Nice tables'],['array','Table columns'],['tabularx','Auto-width tables'],
+ ['longtable','Multi-page tables'],['multirow','Multi-row cells'],['colortbl','Coloured tables'],
+ ['makecell','Table cells'],['threeparttable','Table notes'],['diagbox','Diagonal table header'],
+ ['enumitem','List control'],['multicol','Multiple columns'],['fancyhdr','Headers & footers'],
+ ['titlesec','Section titles'],['setspace','Line spacing'],['parskip','Paragraph spacing'],
+ ['indentfirst','Indent first para'],['microtype','Typography polish'],['caption','Caption style'],
+ ['subcaption','Sub-figures'],['float','Figure placement [H]'],['wrapfig','Text around figure'],
+ ['rotating','Rotated figures'],['pdflscape','Landscape pages'],['afterpage','After this page'],
+ ['appendix','Appendices'],['footmisc','Footnote options'],['ulem','Underline & strike'],
+ ['soul','Highlighting'],['listings','Code listings'],['algorithm','Algorithms'],
+ ['algpseudocode','Pseudocode'],['tikz','Drawings & diagrams'],['pgfplots','Plots & charts'],
+ ['natbib','Citations'],['biblatex','Bibliography'],['csquotes','Quotations'],
+ ['babel','Languages'],['inputenc','Input encoding'],['fontenc','Font encoding'],
+ ['lmodern','Latin Modern font'],['times','Times font'],['helvet','Helvetica font'],
+ ['newtxtext','Times-like font'],['libertine','Libertine font'],['inconsolata','Mono font'],
+ ['fontawesome5','Icons'],['tcolorbox','Coloured boxes'],['mdframed','Framed boxes'],
+ ['theorem','Theorem styles'],['ntheorem','Theorems'],['cleveref','Smart references'],
+ ['varioref','Page references'],['showkeys','Show labels (draft)'],['lipsum','Dummy text'],
+ ['blindtext','Dummy text'],['datetime2','Dates & times'],['eurosym','Euro symbol'],
+ ['marvosym','Symbols'],['pifont','Dingbats'],['ragged2e','Ragged text'],
+ ['needspace','Keep space'],['placeins','Float barriers'],['lscape','Landscape'],
+ ['changepage','Margin changes'],['adjustbox','Box adjusting'],['trimclip','Clipping'],
+ ['forest','Trees'],['circuitikz','Circuits'],['chemformula','Chemistry'],
+ ['mhchem','Chemistry'],['glossaries','Glossary'],['acronym','Acronyms'],
+ ['makeidx','Index'],['imakeidx','Index'],['tocbibind','TOC entries'],
+ ['minitoc','Mini TOCs'],['titletoc','TOC style'],['appendix','Appendices'],
+ ['pdfpages','Include PDF pages'],['transparent','Transparency'],['eso-pic','Page background'],
+ ['background','Page background'],['wallpaper','Wallpaper'],['atbegshi','Page hooks']];
+const CLASSES=[['article','Articles & notes'],['report','Reports & theses'],['book','Books'],
+ ['beamer','Slides'],['letter','Letters'],['memoir','Books & memoirs'],['scrartcl','KOMA article'],
+ ['scrreprt','KOMA report'],['scrbook','KOMA book'],['amsart','AMS article'],['standalone','Single figure']];
 const ENVIRONMENTS=['document','itemize','enumerate','equation','align','center','quote','tabular',
  'multicols','figure','table','theorem','proof','definition','example','abstract','minipage'];
 const sugBox=document.getElementById('suggest');
@@ -510,18 +674,26 @@ function showSuggest(){
  const pos=code.selectionStart;
  if(pos!==code.selectionEnd)return hideSuggest();
  const before=code.value.slice(Math.max(0,pos-40),pos);
- let m=before.match(/\\(begin|end)\{([a-zA-Z]*)$/),items=null;
- if(m){const q=m[2].toLowerCase();
+ let m=before.match(/\\(usepackage|RequirePackage)(\[[^\]]*\])?\{([a-zA-Z0-9-]*)$/),items=null;
+ if(m){const q=m[3].toLowerCase();
+  items=PACKAGES.filter(x=>x[0].toLowerCase().startsWith(q)).slice(0,12)
+   .map(x=>['\\'+m[1]+(m[2]||'')+'{'+x[0]+'}',x[1]]);
+  sugRange=[pos-m[0].length,pos];
+ }else if(m=before.match(/\\documentclass(\[[^\]]*\])?\{([a-zA-Z]*)$/)){
+  const q=m[2].toLowerCase();
+  items=CLASSES.filter(x=>x[0].startsWith(q)).map(x=>['\\documentclass'+(m[1]||'')+'{'+x[0]+'}',x[1]]);
+  sugRange=[pos-m[0].length,pos];
+ }else if(m=before.match(/\\(begin|end)\{([a-zA-Z]*)$/)){
+  const q=m[2].toLowerCase();
   items=ENVIRONMENTS.filter(e=>e.startsWith(q)).slice(0,10)
    .map(e=>[m[1]==='begin'?'\\begin{'+e+'}\n\n\\end{'+e+'}':'\\end{'+e+'}',e+' environment']);
   sugRange=[pos-m[0].length,pos];
- }else{m=before.match(/\\[a-zA-Z]*$/);
-  if(!m)return hideSuggest();
+ }else if(m=before.match(/\\[a-zA-Z]*$/)){
   const q=m[0].toLowerCase();
   items=SUGGESTIONS.filter(x=>x[0].toLowerCase().startsWith(q)).slice(0,12);
   if(items.length===1&&items[0][0]===m[0])return hideSuggest();
   sugRange=[pos-m[0].length,pos]}
- if(!items.length)return hideSuggest();
+ if(!items||!items.length)return hideSuggest();
  sugItems=items;sugSel=0;sugBox.innerHTML='';
  items.forEach((it,i)=>{const b=document.createElement('button');
   b.className='sug'+(i===0?' sel':'');b.setAttribute('role','option');
@@ -593,16 +765,35 @@ document.getElementById('newProject').addEventListener('click',newProject);
 document.getElementById('btnUndo').addEventListener('click',doUndo);
 document.getElementById('btnRedo').addEventListener('click',doRedo);
 document.getElementById('addAsset').addEventListener('click',()=>document.getElementById('assetFile').click());
-document.getElementById('assetFile').addEventListener('change',e=>{
- const files=[...e.target.files];if(!files.length)return;
+document.getElementById('newFile').addEventListener('click',()=>newFilePrompt(''));
+document.getElementById('newFolder').addEventListener('click',()=>{
+ const n=prompt('New folder name (use / for nested, e.g. images/figures)');if(!n)return;
+ const f=n.replace(/^\/+|\/+$/g,'');const pr=projects[cur];
+ if(!pr.folders.includes(f))pr.folders.push(f);
+ save();renderAssets()});
+document.getElementById('treeSearch').addEventListener('input',e=>{
+ treeQuery=e.target.value.trim().toLowerCase();renderAssets()});
+['dragenter','dragover'].forEach(ev=>drawer.addEventListener(ev,e=>{
+ e.preventDefault();drawer.classList.add('dragover')}));
+['dragleave','drop'].forEach(ev=>drawer.addEventListener(ev,e=>{
+ e.preventDefault();drawer.classList.remove('dragover')}));
+drawer.addEventListener('drop',e=>{if(e.dataTransfer.files.length)addAssetFiles(e.dataTransfer.files)});
+function addAssetFiles(fileList){
+ const files=[...fileList];if(!files.length)return;
  projects[cur].assets=projects[cur].assets||[];let done=0;
- for(const f of files){
-  if(f.size>2.5*1024*1024){alert(f.name+' is over 2.5 MB — compress it first.');done++;continue}
+ files.forEach(f=>{
+  if(f.size>2.5*1024*1024){alert(f.name+' is over 2.5MB — skipped.');done++;return}
   const r=new FileReader();
-  r.onload=()=>{projects[cur].assets.push({name:f.name,data:r.result});assetsDirty=true;
-   if(++done===files.length){save();renderAssets();update()}};
-  r.readAsDataURL(f)}
- e.target.value=''});
+  r.onload=()=>{
+   if(/\.tex$/i.test(f.name)&&typeof r.result==='string'){
+    let path=f.name;
+    if(allPaths().some(x=>x.path===path))path='uploads/'+path;
+    projects[cur].files.push({path,tex:r.result})}
+   else{projects[cur].assets.push({name:f.name,data:r.result});assetsDirty=true}
+   if(++done===files.length){save();renderAssets();updateNow()}};
+  if(/\.tex$/i.test(f.name))r.readAsText(f);else r.readAsDataURL(f)})}
+document.getElementById('assetFile').addEventListener('change',e=>{
+ addAssetFiles(e.target.files);e.target.value=''});
 const findbar=document.getElementById('findbar'),findQ=document.getElementById('findQ'),
  replQ=document.getElementById('replQ'),findCount=document.getElementById('findCount');
 function openFind(replace){findbar.classList.add('open');(replace?replQ:findQ).focus();countMatches()}
@@ -652,7 +843,7 @@ document.getElementById('btnAuto').addEventListener('click',()=>{
  renderAutoBtn();if(autoCompile)compile()});
 document.getElementById('btnCompile').addEventListener('click',()=>compile());
 renderAutoBtn();
-code.value=projects[cur].tex;lastSnap=code.value;
+code.value=fileContent(projects[cur].curFile||'main.tex',false)??projects[cur].tex;lastSnap=code.value;
 if(new URLSearchParams(location.search).has('demo'))code.value=
 '\\title{\\textbf{Objective Type Questions: Real Analysis}}\n\\begin{document}\n\\maketitle\n'+
 '\\section*{Section 1: Fill in the Blanks}\n\\begin{multicols}{2}\n\\begin{enumerate}\n'+
