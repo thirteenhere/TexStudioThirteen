@@ -48,7 +48,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-h
  overflow:hidden;min-width:44px;border-right:1px solid var(--line);user-select:none}
 #code{flex:1;min-width:0;width:100%;resize:none;border:0;outline:0;background:transparent;color:#dbe7ff;padding:14px;
  font:16px/1.65 ui-monospace,Menlo,Consolas,monospace;tab-size:2;white-space:pre;touch-action:manipulation}
-#preview{flex:1;overflow-y:auto;overflow-x:hidden;min-width:0;background:#f7f5ef;color:#1a1a22;padding:26px 30px;
+#preview{flex:1;overflow:auto;min-width:0;background:#f7f5ef;color:#1a1a22;padding:26px 30px;
  font-family:Georgia,'Times New Roman',serif;font-size:16.5px;line-height:1.65}
 #preview h1{font-size:27px;text-align:center;margin:.4em 0}
 #preview h2{font-size:21px;border-bottom:1px solid #d8d2c2;padding-bottom:4px}
@@ -160,7 +160,7 @@ dialog h3{margin:0 0 12px}
 <div id="tabs"></div>
 <main>
  <section class="pane">
-  <div class="bar"><b>Insert</b>
+  <div class="bar"><b>Insert</b><button class="chip" id="edZoomOut" title="Editor smaller">A−</button><button class="chip" id="edZoomIn" title="Editor bigger">A+</button>
    <button class="chip" data-ins="\\section{}">Section</button>
    <button class="chip" data-ins="\\textbf{}">Bold</button>
    <button class="chip" data-ins="\\textit{}">Italic</button>
@@ -175,7 +175,7 @@ dialog h3{margin:0 0 12px}
   <textarea id="code" spellcheck="false" aria-label="LaTeX editor"></textarea><div id="suggest" role="listbox" aria-label="Suggestions"></div></div>
  </section>
  <section class="pane">
-  <div class="bar"><b>Preview</b><span style="font-size:12px;color:var(--mut);font-weight:700">live · auto-compiles as you type</span>
+  <div class="bar"><b>Preview</b><span style="font-size:12px;color:var(--mut);font-weight:700">tap Compile PDF</span>
   <div class="sp" style="flex:1"></div>
   <button class="chip" id="btnCompile">▶ Compile PDF</button>
   <button class="chip" id="btnAuto" title="Toggle auto-compile">⚡ Auto-compile: On</button>
@@ -948,8 +948,20 @@ document.getElementById('btnOpen').addEventListener('click',()=>document.getElem
 document.getElementById('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
  f.text().then(t=>{save();projects.push({name:f.name.replace(/\.tex$/,''),tex:t});
   switchProject(projects.length-1)})});
-document.getElementById('zoomIn').addEventListener('click',()=>{zoom=Math.min(24,zoom+1.5);preview.style.fontSize=zoom+'px'});
-document.getElementById('zoomOut').addEventListener('click',()=>{zoom=Math.max(12,zoom-1.5);preview.style.fontSize=zoom+'px'});
+let pdfViewScale=1,edFont=16;
+function applyPdfZoom(){preview.querySelectorAll('canvas').forEach(c=>{
+ c.style.width=(pdfViewScale*100)+'%';c.style.maxWidth='none'});
+ preview.style.fontSize=(16.5*pdfViewScale)+'px'}
+document.getElementById('zoomIn').addEventListener('click',()=>{
+ pdfViewScale=Math.min(3,pdfViewScale+0.25);applyPdfZoom()});
+document.getElementById('zoomOut').addEventListener('click',()=>{
+ pdfViewScale=Math.max(0.5,pdfViewScale-0.25);applyPdfZoom()});
+function applyEdZoom(){code.style.fontSize=edFont+'px';
+ lines.style.fontSize=edFont+'px';lines.style.lineHeight='1.65'}
+document.getElementById('edZoomIn').addEventListener('click',()=>{
+ edFont=Math.min(26,edFont+1);applyEdZoom()});
+document.getElementById('edZoomOut').addEventListener('click',()=>{
+ edFont=Math.max(11,edFont-1);applyEdZoom()});
 document.getElementById('btnFiles').addEventListener('click',()=>{
  renderFiles();renderAssets();drawer.classList.add('open')});
 document.getElementById('drawerClose').addEventListener('click',()=>drawer.classList.remove('open'));
