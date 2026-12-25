@@ -55,8 +55,8 @@ main{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0}
 #preview .author{text-align:center;color:#555}
 #preview table{border-collapse:collapse;margin:12px auto}
 #preview td,#preview th{border:1px solid #999;padding:5px 12px}
-#preview>*{content-visibility:auto;contain-intrinsic-size:auto 80px}
-#preview li{content-visibility:auto;contain-intrinsic-size:auto 40px}
+#preview>*:not(.cols){content-visibility:auto;contain-intrinsic-size:auto 80px}
+.cols li{break-inside:avoid}
 #preview .err{color:#b91c1c;background:#fee2e2;padding:8px 12px;border-radius:10px;font-family:system-ui;font-size:13px}
 #status{display:flex;gap:14px;padding:7px 14px;background:var(--panel);border-top:1px solid var(--line);
  font-size:12px;color:var(--mut);font-weight:700;flex-wrap:wrap}
@@ -105,7 +105,7 @@ dialog h3{margin:0 0 12px}
 .dnote{color:var(--mut);font-size:12.5px;line-height:1.55}
 @media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
  .pane+.pane{border-left:0}#preview{padding:18px}header{gap:6px}button{padding:7px 9px;font-size:12px}}
-@media print{header,#tabs,.pane:first-child,#status,#symbols{display:none!important}
+@media print{header,#tabs,#findbar,#drawer,#suggest,.bar,.pane:first-child,#status,#symbols,dialog{display:none!important}
  main{display:block}#preview{overflow:visible;padding:0}body{height:auto}}
 </style></head><body>
 <header>
@@ -326,7 +326,7 @@ function parseBlocks(text){
   let m;
   if(m=p.match(/^@@SEC:(section|subsection|chapter):(.*)@@$/)){
    html+=(m[1]==='subsection'?'<h3>':'<h2>')+inline(m[2])+(m[1]==='subsection'?'</h3>':'</h2>');continue}
-  if(m=p.match(/^@@COLS:(\d+)@@$/)){html+=`<div style="column-count:${m[1]};column-gap:2.2em;column-rule:1px solid #ddd6c4">`;continue}
+  if(m=p.match(/^@@COLS:(\d+)@@$/)){html+=`<div class="cols" style="column-count:${m[1]};column-gap:2.2em;column-rule:1px solid #ddd6c4">`;continue}
   if(p==='@@ENDCOLS@@'){html+='</div>';continue}
   if(p==='@@COLBREAK@@'){html+='<div style="break-after:column"></div>';continue}
   if(p==='@@PAGE@@'){html+='<hr style="border:0;border-top:2px dashed #c9c2ae;margin:2em 0;break-after:page">';continue}
@@ -561,7 +561,14 @@ function inline(s){
       return a?`<img src="${a.data}" alt="${name}" style="max-width:100%;display:block;margin:10px auto;border-radius:8px">`
               :`<span class="err">🖼️ image not in project folder: ${name}</span>`})
     .replace(/\\%/g,'%').replace(/\\\\/g,'<br>').replace(/\\,/g,' ')
-    .replace(/\\qquad/g,'&emsp;&emsp;').replace(/\\quad/g,'&emsp;');
+    .replace(/\\qquad/g,'&emsp;&emsp;').replace(/\\quad/g,'&emsp;')
+    .replace(/\\(vspace|hspace)\*?\{[^}]*\}/g,'')
+    .replace(/\\(large|Large|LARGE|huge|Huge|small|footnotesize|scriptsize|tiny|normalsize|bfseries|itshape|rmfamily|sffamily|ttfamily|centering|raggedright|raggedleft)\b/g,'')
+    .replace(/\\today\b/g,new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}))
+    .replace(/\\(fancyhead|fancyfoot)(\[[^\]]*\])?\{[^}]*\}/g,'')
+    .replace(/\\(pagestyle|thispagestyle)\{[^}]*\}/g,'')
+    .replace(/\\renewcommand\{[^}]*\}\{[^}]*\}/g,'')
+    .replace(/--/g,'–');
  s=s.replace(/@@MATH(\d+)@@/g,(m,i)=>{const{tex,disp}=maths[+i];
   const key=(disp?'D':'I')+tex;
   if(mathCache.has(key))return mathCache.get(key);
