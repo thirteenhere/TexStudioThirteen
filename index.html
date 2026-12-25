@@ -663,7 +663,9 @@ let sugItems=[],sugSel=0,sugRange=null;
 function hideSuggest(){sugBox.classList.remove('open');sugBox.innerHTML='';sugItems=[];sugRange=null}
 function acceptSuggest(k){
  const it=sugItems[k??sugSel];if(!it||!sugRange)return;
- const [a,b]=sugRange,text=it[0];
+ let [a,b]=sugRange;const text=it[0];
+ const next=code.value[b];
+ if(next&&'}])'.includes(next)&&text.endsWith(next))b++;
  code.setRangeText(text,a,b,'end');
  const brace=text.indexOf('{}'),blank=text.indexOf('\n\n');
  if(brace>=0)code.setSelectionRange(a+brace+1,a+brace+1);
