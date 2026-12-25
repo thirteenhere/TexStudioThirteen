@@ -119,6 +119,7 @@ dialog h3{margin:0 0 12px}
  <button id="btnSymbols">∑ Symbols</button>
  <button id="btnOpen">📂 Open .tex</button>
  <button id="btnSave" title="Download whole project as .zip">⬇ Download project</button>
+ <button id="btnDrive" title="Back up whole project to Google Drive">☁️ Drive backup</button>
  <button id="btnPdf" class="primary">⬇ PDF</button>
  <input type="file" id="file" accept=".tex,.txt" hidden>
 </header>
@@ -152,7 +153,8 @@ dialog h3{margin:0 0 12px}
    <option value="300">5 minutes</option>
    <option value="600">10 minutes</option>
   </select></label>
- <p class="dnote">Projects are stored in this browser. Export .tex to keep a backup.</p>
+ <button id="btnDriveRestore" style="width:100%;margin-top:6px">☁️ Restore latest Drive backup</button>
+ <p class="dnote">Projects are stored in this browser only. Use ⬇ Download project or ☁️ Drive backup to keep a copy.</p>
 </div>
 <div id="tabs"></div>
 <main>
@@ -784,7 +786,7 @@ function dataUrlBytes(u){
  if(meta.includes(';base64')){const bin=atob(body),out=new Uint8Array(bin.length);
   for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out}
  return new TextEncoder().encode(decodeURIComponent(body))}
-function downloadProject(idx){
+function projectZip(idx){
  save();const pr=projects[idx??cur],enc=new TextEncoder(),entries=[],used=new Set();
  const add=(path,data)=>{let pth=path.replace(/^\/+/,'');
   if(used.has(pth)){const dot=pth.lastIndexOf('.');
@@ -794,13 +796,108 @@ function downloadProject(idx){
  add('main.tex',enc.encode(pr.tex));
  (pr.files||[]).forEach(f=>add(f.path,enc.encode(f.tex||'')));
  (pr.assets||[]).forEach(a=>add(a.name,dataUrlBytes(a.data)));
- const blob=makeZip(entries),a=document.createElement('a');
- a.href=URL.createObjectURL(blob);
- a.download=(pr.name.replace(/[^\w .-]/g,'').trim()||'project')+'.zip';
+ return{blob:makeZip(entries),count:entries.length,
+  name:(pr.name.replace(/[^\w .-]/g,'').trim()||'project')+'.zip'}}
+function downloadProject(idx){
+ const z=projectZip(idx),a=document.createElement('a');
+ a.href=URL.createObjectURL(z.blob);a.download=z.name;
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
  const el=document.getElementById('stSaved');
- if(el)el.textContent='⬇ project downloaded ('+entries.length+' files)'}
+ if(el)el.textContent='⬇ project downloaded ('+z.count+' files)'}
 document.getElementById('btnSave').addEventListener('click',downloadProject);
+let driveToken=null,driveTokenExp=0;
+function driveStatus(t){const el=document.getElementById('stSaved');if(el)el.textContent=t}
+function loadGoogleIdentity(){
+ return new Promise((res,rej)=>{
+  if(window.google&&google.accounts&&google.accounts.oauth2)return res();
+  const sc=document.createElement('script');
+  sc.src='https://accounts.google.com/gsi/client';sc.async=true;
+  sc.onload=()=>res();sc.onerror=()=>rej(new Error('could not load Google sign-in'));
+  document.head.appendChild(sc)})}
+async function getDriveToken(){
+ if(driveToken&&Date.now()<driveTokenExp-60000)return driveToken;
+ let clientId=localStorage.getItem('texstudio-gdrive-client');
+ if(!clientId){
+  clientId=prompt('One-time Google Drive setup (free, 2 minutes):\n\n'+
+   '1. Open console.cloud.google.com → create a project\n'+
+   '2. APIs & Services → Enable "Google Drive API"\n'+
+   '3. Credentials → Create OAuth client ID → Web application\n'+
+   '4. Authorised JavaScript origin: '+location.origin+'\n'+
+   '5. Paste the Client ID here (ends with .apps.googleusercontent.com)\n\n'+
+   'It is stored only in this browser. After this, backup is one click.');
+  if(!clientId)return null;
+  clientId=clientId.trim();
+  localStorage.setItem('texstudio-gdrive-client',clientId)}
+ await loadGoogleIdentity();
+ return new Promise((res,rej)=>{
+  const client=google.accounts.oauth2.initTokenClient({
+   client_id:clientId,
+   scope:'https://www.googleapis.com/auth/drive.file',
+   callback:r=>{
+    if(r.error)return rej(new Error(r.error));
+    driveToken=r.access_token;
+    driveTokenExp=Date.now()+(+r.expires_in||3600)*1000;
+    res(driveToken)},
+   error_callback:e=>rej(new Error(e.type||'sign-in cancelled'))});
+  client.requestAccessToken()})}
+async function driveFetch(url,opts,token){
+ const r=await fetch(url,{...opts,headers:{Authorization:'Bearer '+token,...(opts&&opts.headers)}});
+ if(!r.ok)throw new Error('Drive error '+r.status+': '+(await r.text()).slice(0,160));
+ return r}
+async function driveBackupFolder(token){
+ const q=encodeURIComponent("name='TeX Studio Thirteen Backups' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+ const r=await driveFetch('https://www.googleapis.com/drive/v3/files?q='+q+'&fields=files(id,name)',{},token);
+ const j=await r.json();
+ if(j.files&&j.files.length)return j.files[0].id;
+ const c=await driveFetch('https://www.googleapis.com/drive/v3/files',{
+  method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({name:'TeX Studio Thirteen Backups',
+   mimeType:'application/vnd.google-apps.folder'})},token);
+ return (await c.json()).id}
+async function backupToDrive(){
+ try{
+  driveStatus('☁️ connecting to Google Drive…');
+  const token=await getDriveToken();
+  if(!token){driveStatus('☁️ Drive backup cancelled');return}
+  const folder=await driveBackupFolder(token);
+  const z=projectZip();
+  const stamp=new Date().toISOString().slice(0,16).replace('T','-').replace(':','');
+  const name=z.name.replace(/\.zip$/,'')+'-'+stamp+'.zip';
+  const boundary='texstudio'+Date.now();
+  const meta=JSON.stringify({name,parents:[folder],mimeType:'application/zip'});
+  const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+meta+
+   '\r\n--'+boundary+'\r\nContent-Type: application/zip\r\n\r\n',z.blob,
+   '\r\n--'+boundary+'--'],{type:'multipart/related; boundary='+boundary});
+  driveStatus('☁️ uploading '+name+'…');
+  await driveFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
+   {method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body},token);
+  driveStatus('☁️ backed up to Drive: '+name);
+  alert('✅ Backed up to Google Drive\nFolder: TeX Studio Thirteen Backups\nFile: '+name);
+ }catch(e){driveStatus('☁️ Drive backup failed');
+  alert('Drive backup failed: '+e.message+
+   '\n\nIf it says origin/client error, check the Client ID authorised origin is '+location.origin+
+   ' and Drive API is enabled. To re-enter Client ID, clear it in browser storage (texstudio-gdrive-client).')}}
+async function restoreFromDrive(){
+ try{
+  driveStatus('☁️ looking for Drive backups…');
+  const token=await getDriveToken();
+  if(!token)return;
+  const folder=await driveBackupFolder(token);
+  const q=encodeURIComponent("'"+folder+"' in parents and trashed=false");
+  const r=await driveFetch('https://www.googleapis.com/drive/v3/files?q='+q+
+   '&orderBy=modifiedTime desc&pageSize=1&fields=files(id,name,modifiedTime)',{},token);
+  const j=await r.json();
+  if(!j.files||!j.files.length)return alert('No backups found in Drive folder "TeX Studio Thirteen Backups".');
+  const f=j.files[0];
+  if(!confirm('Restore latest backup as a new project?\n'+f.name))return;
+  const dl=await driveFetch('https://www.googleapis.com/drive/v3/files/'+f.id+'?alt=media',{},token);
+  const blob=await dl.blob();
+  await importZipProject(new File([blob],f.name,{type:'application/zip'}));
+  driveStatus('☁️ restored '+f.name);
+ }catch(e){alert('Drive restore failed: '+e.message)}}
+document.getElementById('btnDrive').addEventListener('click',backupToDrive);
+document.getElementById('btnDriveRestore').addEventListener('click',restoreFromDrive);
+
 document.getElementById('btnPdf').addEventListener('click',()=>{compile();setTimeout(()=>window.print(),150)});
 document.getElementById('btnOpen').addEventListener('click',()=>document.getElementById('file').click());
 document.getElementById('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
