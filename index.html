@@ -118,7 +118,7 @@ dialog h3{margin:0 0 12px}
  <button id="btnTemplates">📚 Templates</button>
  <button id="btnSymbols">∑ Symbols</button>
  <button id="btnOpen">📂 Open .tex</button>
- <button id="btnSave">💾 Save .tex</button>
+ <button id="btnSave" title="Download whole project as .zip">⬇ Download project</button>
  <button id="btnPdf" class="primary">⬇ PDF</button>
  <input type="file" id="file" accept=".tex,.txt" hidden>
 </header>
@@ -752,7 +752,55 @@ document.querySelectorAll('[data-tpl]').forEach(b=>b.addEventListener('click',()
  save();projects.push({name:b.dataset.tpl,tex:TEMPLATES[b.dataset.tpl].tex});
  dlg.close();switchProject(projects.length-1)}));
 document.getElementById('btnTemplates').addEventListener('click',()=>dlg.showModal());
-document.getElementById('btnSave').addEventListener('click',()=>{save();download(projects[cur].name+'.tex',code.value)});
+
+const CRC_TABLE=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;
+ for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(bytes){let c=0xFFFFFFFF;
+ for(let i=0;i<bytes.length;i++)c=CRC_TABLE[(c^bytes[i])&0xFF]^(c>>>8);
+ return (c^0xFFFFFFFF)>>>0}
+function makeZip(entries){
+ const enc=new TextEncoder(),chunks=[],central=[];let offset=0;
+ const now=new Date();
+ const dosTime=((now.getHours()&31)<<11)|((now.getMinutes()&63)<<5)|((now.getSeconds()>>1)&31);
+ const dosDate=(((now.getFullYear()-1980)&127)<<9)|(((now.getMonth()+1)&15)<<5)|(now.getDate()&31);
+ const u16=v=>[v&255,(v>>8)&255],u32=v=>[v&255,(v>>8)&255,(v>>16)&255,(v>>24)&255];
+ entries.forEach(en=>{
+  const name=enc.encode(en.path),data=en.data,crc=crc32(data);
+  const local=new Uint8Array([0x50,0x4B,3,4,...u16(20),...u16(0x800),...u16(0),
+   ...u16(dosTime),...u16(dosDate),...u32(crc),...u32(data.length),...u32(data.length),
+   ...u16(name.length),...u16(0)]);
+  chunks.push(local,name,data);
+  central.push(new Uint8Array([0x50,0x4B,1,2,...u16(20),...u16(20),...u16(0x800),...u16(0),
+   ...u16(dosTime),...u16(dosDate),...u32(crc),...u32(data.length),...u32(data.length),
+   ...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),
+   ...u32(en.path.endsWith('/')?0x10:0),...u32(offset)]),name);
+  offset+=local.length+name.length+data.length});
+ const centralSize=central.reduce((a,c)=>a+c.length,0);
+ const end=new Uint8Array([0x50,0x4B,5,6,...u16(0),...u16(0),...u16(entries.length),
+  ...u16(entries.length),...u32(centralSize),...u32(offset),...u16(0)]);
+ return new Blob([...chunks,...central,end],{type:'application/zip'})}
+function dataUrlBytes(u){
+ const comma=u.indexOf(','),meta=u.slice(0,comma),body=u.slice(comma+1);
+ if(meta.includes(';base64')){const bin=atob(body),out=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out}
+ return new TextEncoder().encode(decodeURIComponent(body))}
+function downloadProject(){
+ save();const pr=projects[cur],enc=new TextEncoder(),entries=[],used=new Set();
+ const add=(path,data)=>{let pth=path.replace(/^\/+/,'');
+  if(used.has(pth)){const dot=pth.lastIndexOf('.');
+   pth=dot>0?pth.slice(0,dot)+'-2'+pth.slice(dot):pth+'-2'}
+  used.add(pth);entries.push({path:pth,data})};
+ (pr.folders||[]).forEach(f=>add(f.replace(/\/+$/,'')+'/',new Uint8Array(0)));
+ add('main.tex',enc.encode(pr.tex));
+ (pr.files||[]).forEach(f=>add(f.path,enc.encode(f.tex||'')));
+ (pr.assets||[]).forEach(a=>add(a.name,dataUrlBytes(a.data)));
+ const blob=makeZip(entries),a=document.createElement('a');
+ a.href=URL.createObjectURL(blob);
+ a.download=(pr.name.replace(/[^\w .-]/g,'').trim()||'project')+'.zip';
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+ const el=document.getElementById('stSaved');
+ if(el)el.textContent='⬇ project downloaded ('+entries.length+' files)'}
+document.getElementById('btnSave').addEventListener('click',downloadProject);
 document.getElementById('btnPdf').addEventListener('click',()=>{compile();setTimeout(()=>window.print(),150)});
 document.getElementById('btnOpen').addEventListener('click',()=>document.getElementById('file').click());
 document.getElementById('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
