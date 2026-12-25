@@ -23,6 +23,18 @@ button.primary{background:linear-gradient(135deg,var(--acc),#f97316);color:#1c12
 .tab{white-space:nowrap;touch-action:manipulation;cursor:pointer;padding:8px 14px;border-radius:12px 12px 0 0;background:var(--panel);border:1px solid var(--line);
  border-bottom:0;color:var(--mut);font-weight:750;font-size:13px;cursor:pointer}
 .tab.on{background:var(--panel2);color:var(--ink);border-top:2px solid var(--acc)}
+.tab{display:flex;align-items:center;gap:7px}
+.tabx{border:0;background:transparent;color:var(--mut);padding:1px 5px;font-size:14px;line-height:1;border-radius:7px}
+.tabx:hover{background:rgba(255,255,255,.12);color:var(--ink)}
+#editorWrap{position:relative}
+#suggest{display:none;position:absolute;left:52px;right:8px;bottom:8px;z-index:15;gap:6px;overflow-x:auto;
+ padding:7px;background:rgba(22,27,38,.97);border:1px solid var(--line);border-radius:14px;scrollbar-width:none;
+ box-shadow:0 14px 34px rgba(0,0,0,.5)}
+#suggest::-webkit-scrollbar{display:none}
+#suggest.open{display:flex}
+.sug{flex:0 0 auto;padding:8px 11px;border-radius:10px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.sug.sel{background:linear-gradient(135deg,var(--acc),#f97316);color:#1c1206;border-color:transparent;font-weight:900}
+.sug small{display:block;font-family:system-ui;font-size:10px;opacity:.75;font-weight:700}
 main{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0}
 .pane{display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--line)}
 .pane+.pane{border-left:1px solid var(--line)}
@@ -140,7 +152,7 @@ dialog h3{margin:0 0 12px}
    <button class="chip" data-ins="\\begin{tabular}{|c|c|}\n\\hline\nA & B \\\\\n\\hline\n1 & 2 \\\\\n\\hline\n\\end{tabular}">Table</button>
   </div>
   <div id="editorWrap"><div id="lines">1</div>
-  <textarea id="code" spellcheck="false" aria-label="LaTeX editor"></textarea></div>
+  <textarea id="code" spellcheck="false" aria-label="LaTeX editor"></textarea><div id="suggest" role="listbox" aria-label="Suggestions"></div></div>
  </section>
  <section class="pane">
   <div class="bar"><b>Preview</b><span style="font-size:12px;color:var(--mut);font-weight:700">live · auto-compiles as you type</span>
@@ -331,16 +343,29 @@ const code=document.getElementById('code'),preview=document.getElementById('prev
  drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
 let assetsDirty=true;
 function save(){projects[cur].tex=code.value;
- try{localStorage.setItem('texstudio-projects',JSON.stringify(projects.map(p=>({name:p.name,tex:p.tex}))));
+ try{localStorage.setItem('texstudio-projects',JSON.stringify(projects.map(p=>({name:p.name,tex:p.tex,closed:!!p.closed}))));
   if(assetsDirty){localStorage.setItem('texstudio-assets',JSON.stringify(projects.map(p=>p.assets||[])));assetsDirty=false}}catch(e){}
  const el=document.getElementById('stSaved');
  if(el)el.textContent='✓ autosaved '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})}
-function switchProject(i){save();cur=i;code.value=projects[cur].tex;
+function switchProject(i){save();cur=i;projects[cur].closed=false;code.value=projects[cur].tex;
  undoStack=[];redoStack=[];lastSnap=code.value;lastLineCount=0;
  renderTabs();renderFiles();renderAssets();updateNow()}
+function closeProject(i){
+ const open=projects.map((p,j)=>p.closed?null:j).filter(j=>j!==null);
+ if(open.length<=1)return;
+ save();projects[i].closed=true;
+ if(i===cur){const next=open.find(j=>j>i)??open.filter(j=>j<i).pop();
+  cur=next;code.value=projects[cur].tex;undoStack=[];redoStack=[];lastSnap=code.value;lastLineCount=0;
+  save();renderTabs();renderFiles();renderAssets();updateNow()}
+ else{save();renderTabs();renderFiles()}}
 function renderTabs(){tabs.innerHTML='';
- projects.forEach((p,i)=>{const t=document.createElement('div');
-  t.className='tab'+(i===cur?' on':'');t.textContent='📄 '+p.name;
+ projects.forEach((p,i)=>{if(p.closed)return;const t=document.createElement('div');
+  t.className='tab'+(i===cur?' on':'');
+  const nm=document.createElement('span');nm.textContent='📄 '+p.name;t.appendChild(nm);
+  const x=document.createElement('button');x.className='tabx';x.textContent='✕';
+  x.title='Close project tab';x.setAttribute('aria-label','Close '+p.name);
+  x.addEventListener('click',e=>{e.stopPropagation();closeProject(i)});
+  t.appendChild(x);
   t.addEventListener('click',()=>switchProject(i));
   t.addEventListener('dblclick',()=>{const n=prompt('Rename project',p.name);
    if(n){p.name=n;save();renderTabs();renderFiles()}});
@@ -438,6 +463,84 @@ function insert(text){
  if(brace>=0)code.setSelectionRange(s+brace+1,s+brace+1);
  code.focus();update();
  clearTimeout(saveTimer);saveTimer=setTimeout(save,600)}
+
+const SUGGESTIONS=[
+ ['\\section{}','Section heading'],['\\subsection{}','Subsection'],['\\subsubsection{}','Sub-subsection'],
+ ['\\chapter{}','Chapter'],['\\paragraph{}','Paragraph heading'],
+ ['\\textbf{}','Bold'],['\\textit{}','Italic'],['\\underline{}','Underline'],['\\emph{}','Emphasis'],
+ ['\\frac{}{}','Fraction'],['\\sqrt{}','Square root'],['\\sum_{}^{}','Summation'],['\\prod_{}^{}','Product'],
+ ['\\int_{}^{}','Integral'],['\\lim_{}','Limit'],['\\infty','Infinity'],['\\alpha','α'],['\\beta','β'],
+ ['\\gamma','γ'],['\\delta','δ'],['\\epsilon','ε'],['\\theta','θ'],['\\lambda','λ'],['\\mu','μ'],
+ ['\\pi','π'],['\\sigma','σ'],['\\phi','φ'],['\\omega','ω'],['\\Delta','Δ'],['\\Sigma','Σ'],['\\Omega','Ω'],
+ ['\\leq','≤'],['\\geq','≥'],['\\neq','≠'],['\\approx','≈'],['\\times','×'],['\\cdot','·'],['\\pm','±'],
+ ['\\rightarrow','→'],['\\Rightarrow','⇒'],['\\in','∈'],['\\notin','∉'],['\\subset','⊂'],['\\cup','∪'],
+ ['\\cap','∩'],['\\forall','∀'],['\\exists','∃'],['\\emptyset','∅'],['\\mathbb{}','Blackboard bold'],
+ ['\\mathcal{}','Calligraphic'],['\\overline{}','Overline'],['\\hat{}','Hat'],['\\vec{}','Vector'],
+ ['\\begin{itemize}\n\\item \n\\item \n\\end{itemize}','Bullet list'],
+ ['\\begin{enumerate}\n\\item \n\\item \n\\end{enumerate}','Numbered list'],
+ ['\\begin{equation}\n\n\\end{equation}','Equation'],['\\begin{align}\n\n\\end{align}','Aligned equations'],
+ ['\\begin{center}\n\n\\end{center}','Centred'],['\\begin{quote}\n\n\\end{quote}','Quote'],
+ ['\\begin{tabular}{|c|c|}\n\\hline\nA & B \\\\\n\\hline\n1 & 2 \\\\\n\\hline\n\\end{tabular}','Table'],
+ ['\\begin{multicols}{2}\n\n\\end{multicols}','Two columns'],
+ ['\\begin{figure}\n\\centering\n\\includegraphics[width=0.8\\textwidth]{}\n\\caption{}\n\\end{figure}','Figure'],
+ ['\\item ','List item'],['\\hline','Table line'],['\\includegraphics[width=0.8\\textwidth]{}','Image'],
+ ['\\caption{}','Caption'],['\\label{}','Label'],['\\ref{}','Reference'],['\\cite{}','Citation'],
+ ['\\footnote{}','Footnote'],['\\href{}{}','Link'],['\\title{}','Title'],['\\author{}','Author'],
+ ['\\date{}','Date'],['\\maketitle','Title block'],['\\tableofcontents','Contents'],
+ ['\\documentclass{article}','Document class'],['\\usepackage{}','Package'],
+ ['\\begin{document}\n\n\\end{document}','Document body'],['\\newpage','New page'],
+ ['\\hspace{}','Horizontal space'],['\\vspace{}','Vertical space'],['\\noindent','No indent'],
+ ['\\centering','Centre following'],['\\small','Small text'],['\\large','Large text'],['\\Large','Larger text'],
+ ['\\color{}','Colour'],['\\textcolor{}{}','Coloured text']];
+const ENVIRONMENTS=['document','itemize','enumerate','equation','align','center','quote','tabular',
+ 'multicols','figure','table','theorem','proof','definition','example','abstract','minipage'];
+const sugBox=document.getElementById('suggest');
+let sugItems=[],sugSel=0,sugRange=null;
+function hideSuggest(){sugBox.classList.remove('open');sugBox.innerHTML='';sugItems=[];sugRange=null}
+function acceptSuggest(k){
+ const it=sugItems[k??sugSel];if(!it||!sugRange)return;
+ const [a,b]=sugRange,text=it[0];
+ code.setRangeText(text,a,b,'end');
+ const brace=text.indexOf('{}'),blank=text.indexOf('\n\n');
+ if(brace>=0)code.setSelectionRange(a+brace+1,a+brace+1);
+ else if(blank>=0)code.setSelectionRange(a+blank+1,a+blank+1);
+ hideSuggest();code.focus();update();
+ clearTimeout(saveTimer);saveTimer=setTimeout(save,600)}
+function showSuggest(){
+ const pos=code.selectionStart;
+ if(pos!==code.selectionEnd)return hideSuggest();
+ const before=code.value.slice(Math.max(0,pos-40),pos);
+ let m=before.match(/\\(begin|end)\{([a-zA-Z]*)$/),items=null;
+ if(m){const q=m[2].toLowerCase();
+  items=ENVIRONMENTS.filter(e=>e.startsWith(q)).slice(0,10)
+   .map(e=>[m[1]==='begin'?'\\begin{'+e+'}\n\n\\end{'+e+'}':'\\end{'+e+'}',e+' environment']);
+  sugRange=[pos-m[0].length,pos];
+ }else{m=before.match(/\\[a-zA-Z]*$/);
+  if(!m)return hideSuggest();
+  const q=m[0].toLowerCase();
+  items=SUGGESTIONS.filter(x=>x[0].toLowerCase().startsWith(q)).slice(0,12);
+  if(items.length===1&&items[0][0]===m[0])return hideSuggest();
+  sugRange=[pos-m[0].length,pos]}
+ if(!items.length)return hideSuggest();
+ sugItems=items;sugSel=0;sugBox.innerHTML='';
+ items.forEach((it,i)=>{const b=document.createElement('button');
+  b.className='sug'+(i===0?' sel':'');b.setAttribute('role','option');
+  b.innerHTML=it[0].split('\n')[0].replace(/&/g,'&amp;').replace(/</g,'&lt;')+'<small>'+it[1]+'</small>';
+  b.addEventListener('mousedown',e=>{e.preventDefault();acceptSuggest(i)});
+  b.addEventListener('touchstart',e=>{e.preventDefault();acceptSuggest(i)},{passive:false});
+  sugBox.appendChild(b)});
+ sugBox.classList.add('open')}
+function moveSuggest(d){if(!sugItems.length)return;
+ sugSel=(sugSel+d+sugItems.length)%sugItems.length;
+ [...sugBox.children].forEach((b,i)=>b.classList.toggle('sel',i===sugSel));
+ sugBox.children[sugSel].scrollIntoView({block:'nearest',inline:'nearest'})}
+code.addEventListener('keydown',e=>{
+ if(!sugItems.length)return;
+ if(e.key==='ArrowDown'||e.key==='ArrowRight'){e.preventDefault();e.stopImmediatePropagation();moveSuggest(1)}
+ else if(e.key==='ArrowUp'||e.key==='ArrowLeft'){e.preventDefault();e.stopImmediatePropagation();moveSuggest(-1)}
+ else if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();e.stopImmediatePropagation();acceptSuggest()}
+ else if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();hideSuggest()}});
+code.addEventListener('blur',()=>setTimeout(hideSuggest,150));
 let undoStack=[],redoStack=[],lastSnap='',snapTimer=null;
 function snapshot(){if(code.value===lastSnap)return;
  undoStack.push(lastSnap);if(undoStack.length>80)undoStack.shift();
@@ -447,7 +550,7 @@ function doUndo(){snapshot();if(!undoStack.length)return;
 function doRedo(){if(!redoStack.length)return;
  undoStack.push(code.value);code.value=redoStack.pop();lastSnap=code.value;update();save()}
 code.addEventListener('input',()=>{
- update();
+ update();showSuggest();
  clearTimeout(snapTimer);snapTimer=setTimeout(snapshot,2500);
  clearTimeout(saveTimer);saveTimer=setTimeout(save,900)});
 code.addEventListener('scroll',()=>lines.scrollTop=code.scrollTop);
