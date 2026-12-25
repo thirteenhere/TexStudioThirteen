@@ -910,14 +910,15 @@ const findbar=document.getElementById('findbar'),findQ=document.getElementById('
 function openFind(replace){findbar.classList.add('open');(replace?replQ:findQ).focus();countMatches()}
 function countMatches(){const q=findQ.value;
  if(!q){findCount.textContent='';return 0}
- const n=code.value.split(q).length-1;
+ const n=code.value.toLowerCase().split(q.toLowerCase()).length-1;
  findCount.textContent=n+' match'+(n===1?'':'es');return n}
 findQ.addEventListener('input',countMatches);
 document.getElementById('btnFind').addEventListener('click',()=>openFind());
 document.getElementById('findClose').addEventListener('click',()=>findbar.classList.remove('open'));
 function findNext(){const q=findQ.value;if(!q)return;
- let idx=code.value.indexOf(q,code.selectionEnd);
- if(idx<0)idx=code.value.indexOf(q);
+ const hay=code.value.toLowerCase(),needle=q.toLowerCase();
+ let idx=hay.indexOf(needle,code.selectionEnd);
+ if(idx<0)idx=hay.indexOf(needle);
  if(idx<0){findCount.textContent='not found';return}
  code.focus();code.setSelectionRange(idx,idx+q.length);
  const line=code.value.slice(0,idx).split('\n').length;
@@ -926,12 +927,12 @@ document.getElementById('findNext').addEventListener('click',findNext);
 findQ.addEventListener('keydown',e=>{if(e.key==='Enter')findNext()});
 document.getElementById('replOne').addEventListener('click',()=>{
  const q=findQ.value;if(!q)return;
- if(code.value.slice(code.selectionStart,code.selectionEnd)!==q){findNext();return}
+ if(code.value.slice(code.selectionStart,code.selectionEnd).toLowerCase()!==q.toLowerCase()){findNext();return}
  snapshot();code.setRangeText(replQ.value,code.selectionStart,code.selectionEnd,'end');
  update();save();countMatches();findNext()});
 document.getElementById('replAll').addEventListener('click',()=>{
  const q=findQ.value;if(!q)return;const n=countMatches();if(!n)return;
- snapshot();code.value=code.value.split(q).join(replQ.value);
+ snapshot();code.value=code.value.replace(new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),()=>replQ.value);
  update();save();findCount.textContent='replaced '+n});
 const autosaveSel=document.getElementById('autosaveSel');
 autosaveSel.value=localStorage.getItem('texstudio-autosave')||'0';
