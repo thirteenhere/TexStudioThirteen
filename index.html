@@ -43,6 +43,8 @@ main{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:0}
 #preview .author{text-align:center;color:#555}
 #preview table{border-collapse:collapse;margin:12px auto}
 #preview td,#preview th{border:1px solid #999;padding:5px 12px}
+#preview>*{content-visibility:auto;contain-intrinsic-size:auto 80px}
+#preview li{content-visibility:auto;contain-intrinsic-size:auto 40px}
 #preview .err{color:#b91c1c;background:#fee2e2;padding:8px 12px;border-radius:10px;font-family:system-ui;font-size:13px}
 #status{display:flex;gap:14px;padding:7px 14px;background:var(--panel);border-top:1px solid var(--line);
  font-size:12px;color:var(--mut);font-weight:700;flex-wrap:wrap}
@@ -234,7 +236,10 @@ Hello, LaTeX!
 \\end{document}`}};
 const SYMBOLS=['α','β','γ','δ','ε','θ','λ','μ','π','σ','φ','ω','Γ','Δ','Σ','Ω','∞','∑','∏','∫','√','∂','∇','±','×','÷','≤','≥','≠','≈','→','←','↔','⇒','∈','∉','⊂','∪','∩','∀','∃','∅','°','′','″','½','¼','¾'];
 const LATEX_SYM={'α':'\\alpha','β':'\\beta','γ':'\\gamma','δ':'\\delta','ε':'\\epsilon','θ':'\\theta','λ':'\\lambda','μ':'\\mu','π':'\\pi','σ':'\\sigma','φ':'\\phi','ω':'\\omega','Γ':'\\Gamma','Δ':'\\Delta','Σ':'\\Sigma','Ω':'\\Omega','∞':'\\infty','∑':'\\sum','∏':'\\prod','∫':'\\int','√':'\\sqrt{}','∂':'\\partial','∇':'\\nabla','±':'\\pm','×':'\\times','÷':'\\div','≤':'\\leq','≥':'\\geq','≠':'\\neq','≈':'\\approx','→':'\\to','←':'\\leftarrow','↔':'\\leftrightarrow','⇒':'\\Rightarrow','∈':'\\in','∉':'\\notin','⊂':'\\subset','∪':'\\cup','∩':'\\cap','∀':'\\forall','∃':'\\exists','∅':'\\emptyset','°':'^\\circ','′':"'",'″':'""','½':'\\frac{1}{2}','¼':'\\frac{1}{4}','¾':'\\frac{3}{4}'};
+let lastCompiledSrc=null;
 function compile(){
+ if(code.value===lastCompiledSrc)return;
+ lastCompiledSrc=code.value;
  let src=code.value.replace(/(^|[^\\])%.*$/gm,'$1');
  const titleRaw=(src.match(/\\title\{((?:[^{}]|\{[^{}]*\})*)\}/)||[])[1];
  const authorRaw=(src.match(/\\author\{((?:[^{}]|\{[^{}]*\})*)\}/)||[])[1];
@@ -324,9 +329,10 @@ let cur=0,zoom=16.5,autoCompile=localStorage.getItem('texstudio-autocompile')!==
 const code=document.getElementById('code'),preview=document.getElementById('preview'),
  lines=document.getElementById('lines'),tabs=document.getElementById('tabs'),
  drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
+let assetsDirty=true;
 function save(){projects[cur].tex=code.value;
  try{localStorage.setItem('texstudio-projects',JSON.stringify(projects.map(p=>({name:p.name,tex:p.tex}))));
-  localStorage.setItem('texstudio-assets',JSON.stringify(projects.map(p=>p.assets||[])))}catch(e){}
+  if(assetsDirty){localStorage.setItem('texstudio-assets',JSON.stringify(projects.map(p=>p.assets||[])));assetsDirty=false}}catch(e){}
  const el=document.getElementById('stSaved');
  if(el)el.textContent='✓ autosaved '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})}
 function switchProject(i){save();cur=i;code.value=projects[cur].tex;
@@ -353,12 +359,12 @@ function renderFiles(){fileList.innerHTML='';
    b.addEventListener('click',e=>{e.stopPropagation();fn()});row.appendChild(b)};
   mk('✏️','Rename',()=>{const n=prompt('Rename project',p.name);
    if(n){p.name=n;save();renderTabs();renderFiles()}});
-  mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,{name:p.name+' copy',tex:p.tex,assets:p.assets});
+  mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,{name:p.name+' copy',tex:p.tex,assets:p.assets});assetsDirty=true;
    save();renderTabs();renderFiles()});
   mk('⬇','Export .tex',()=>download(p.name+'.tex',p.tex));
   mk('🗑️','Delete',()=>{if(projects.length===1)return alert('Keep at least one project.');
    if(!confirm('Delete "'+p.name+'"?'))return;
-   projects.splice(i,1);cur=Math.max(0,Math.min(cur,projects.length-1));
+   projects.splice(i,1);assetsDirty=true;cur=Math.max(0,Math.min(cur,projects.length-1));
    code.value=projects[cur].tex;save();renderTabs();renderFiles();renderAssets();updateNow()});
   row.addEventListener('click',()=>switchProject(i));
   fileList.appendChild(row)})}
@@ -378,7 +384,7 @@ function renderAssets(){
    drawer.classList.remove('open')});
   const del=document.createElement('button');del.textContent='🗑️';
   del.addEventListener('click',()=>{if(confirm('Remove '+a.name+' from folder?')){
-   projects[cur].assets.splice(i,1);save();renderAssets();update()}});
+   projects[cur].assets.splice(i,1);assetsDirty=true;save();renderAssets();update()}});
   row.append(ins,del);box.appendChild(row)})}
 function download(name,text){const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([text],{type:'text/x-tex'}));
@@ -422,9 +428,9 @@ function update(){
   document.getElementById('stWords').textContent=(code.value.match(/\S+/g)||[]).length+' words';
   document.getElementById('stChars').textContent=code.value.length+' chars'},900);
  clearTimeout(compileTimer);
- if(autoCompile)compileTimer=setTimeout(()=>{if(window.katex)compile()},code.value.length>20000?900:320);
+ if(autoCompile)compileTimer=setTimeout(()=>{if(window.katex)compile()},code.value.length>20000?1500:320);
 }
-function updateNow(){update();if(window.katex)compile()}
+function updateNow(){update();if(window.katex)setTimeout(compile,30)}
 function insert(text){
  const s=code.selectionStart,e=code.selectionEnd;
  code.setRangeText(text,s,e,'end');
@@ -475,8 +481,8 @@ document.getElementById('btnOpen').addEventListener('click',()=>document.getElem
 document.getElementById('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
  f.text().then(t=>{save();projects.push({name:f.name.replace(/\.tex$/,''),tex:t});
   switchProject(projects.length-1)})});
-document.getElementById('zoomIn').addEventListener('click',()=>{zoom=Math.min(24,zoom+1.5);compile()});
-document.getElementById('zoomOut').addEventListener('click',()=>{zoom=Math.max(12,zoom-1.5);compile()});
+document.getElementById('zoomIn').addEventListener('click',()=>{zoom=Math.min(24,zoom+1.5);preview.style.fontSize=zoom+'px'});
+document.getElementById('zoomOut').addEventListener('click',()=>{zoom=Math.max(12,zoom-1.5);preview.style.fontSize=zoom+'px'});
 document.getElementById('btnFiles').addEventListener('click',()=>{
  renderFiles();renderAssets();drawer.classList.add('open')});
 document.getElementById('drawerClose').addEventListener('click',()=>drawer.classList.remove('open'));
@@ -490,7 +496,7 @@ document.getElementById('assetFile').addEventListener('change',e=>{
  for(const f of files){
   if(f.size>2.5*1024*1024){alert(f.name+' is over 2.5 MB — compress it first.');done++;continue}
   const r=new FileReader();
-  r.onload=()=>{projects[cur].assets.push({name:f.name,data:r.result});
+  r.onload=()=>{projects[cur].assets.push({name:f.name,data:r.result});assetsDirty=true;
    if(++done===files.length){save();renderAssets();update()}};
   r.readAsDataURL(f)}
  e.target.value=''});
