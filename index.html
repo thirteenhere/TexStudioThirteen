@@ -376,7 +376,8 @@ try{const sa=JSON.parse(localStorage.getItem('texstudio-assets')||'[]');
  projects.forEach((p,i)=>{if(sa[i])p.assets=sa[i]})}catch(e){}
 projects.forEach(pr=>{pr.files=pr.files||[];pr.folders=pr.folders||[];
  pr.main=pr.main||'main.tex';pr.curFile=pr.curFile||'main.tex';pr.assets=pr.assets||[]});
-let cur=0,zoom=16.5,autoCompile=localStorage.getItem('texstudio-autocompile')==='1';
+if(cur>=projects.length||projects[cur].closed){const f=projects.findIndex(p=>!p.closed);cur=f<0?0:f;projects[cur].closed=false}
+let cur=Math.min(+localStorage.getItem('texstudio-cur')||0,99),zoom=16.5,autoCompile=localStorage.getItem('texstudio-autocompile')==='1';
 const code=document.getElementById('code'),preview=document.getElementById('preview'),
  lines=document.getElementById('lines'),tabs=document.getElementById('tabs'),
  drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
