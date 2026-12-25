@@ -816,18 +816,7 @@ function loadGoogleIdentity(){
   document.head.appendChild(sc)})}
 async function getDriveToken(){
  if(driveToken&&Date.now()<driveTokenExp-60000)return driveToken;
- let clientId=localStorage.getItem('texstudio-gdrive-client');
- if(!clientId){
-  clientId=prompt('One-time Google Drive setup (free, 2 minutes):\n\n'+
-   '1. Open console.cloud.google.com → create a project\n'+
-   '2. APIs & Services → Enable "Google Drive API"\n'+
-   '3. Credentials → Create OAuth client ID → Web application\n'+
-   '4. Authorised JavaScript origin: '+location.origin+'\n'+
-   '5. Paste the Client ID here (ends with .apps.googleusercontent.com)\n\n'+
-   'It is stored only in this browser. After this, backup is one click.');
-  if(!clientId)return null;
-  clientId=clientId.trim();
-  localStorage.setItem('texstudio-gdrive-client',clientId)}
+ const clientId='890933124175-irghv9gdfc3dmq8n37af0l14ql9b57de.apps.googleusercontent.com';
  await loadGoogleIdentity();
  return new Promise((res,rej)=>{
   const client=google.accounts.oauth2.initTokenClient({
@@ -875,8 +864,7 @@ async function backupToDrive(){
   alert('✅ Backed up to Google Drive\nFolder: TeX Studio Thirteen Backups\nFile: '+name);
  }catch(e){driveStatus('☁️ Drive backup failed');
   alert('Drive backup failed: '+e.message+
-   '\n\nIf it says origin/client error, check the Client ID authorised origin is '+location.origin+
-   ' and Drive API is enabled. To re-enter Client ID, clear it in browser storage (texstudio-gdrive-client).')}}
+   '\n\nNew Google login settings can take a few minutes to activate — try again shortly.')}}
 async function restoreFromDrive(){
  try{
   driveStatus('☁️ looking for Drive backups…');
