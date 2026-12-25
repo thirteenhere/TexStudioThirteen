@@ -142,7 +142,7 @@ dialog h3{margin:0 0 12px}
   <button id="addAsset">⬆ Upload</button>
  </div>
  <div id="assetList"></div>
- <input type="file" id="assetFile" accept="image/*,.tex,.txt,.bib" multiple hidden>
+ <input type="file" id="assetFile" accept="image/*,.tex,.txt,.bib,.sty,.cls,.zip,application/zip" multiple hidden>
  <div class="dhead" style="margin-top:18px"><b>⚙️ Autosave</b></div>
  <label class="drow">Save every
   <select id="autosaveSel">
@@ -425,7 +425,7 @@ function renderFiles(){fileList.innerHTML='';
    if(n){p.name=n;save();renderTabs();renderFiles()}});
   mk('⧉','Duplicate',()=>{save();projects.splice(i+1,0,JSON.parse(JSON.stringify({...p,name:p.name+' copy'})));assetsDirty=true;
    save();renderTabs();renderFiles()});
-  mk('⬇','Export .tex',()=>download(p.name+'.tex',p.tex));
+  mk('⬇','Download whole project (.zip)',()=>downloadProject(i));
   mk('🗑️','Delete',()=>{if(projects.length===1)return alert('Keep at least one project.');
    if(!confirm('Delete "'+p.name+'"?'))return;
    projects.splice(i,1);assetsDirty=true;cur=Math.max(0,Math.min(cur,projects.length-1));
@@ -784,8 +784,8 @@ function dataUrlBytes(u){
  if(meta.includes(';base64')){const bin=atob(body),out=new Uint8Array(bin.length);
   for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out}
  return new TextEncoder().encode(decodeURIComponent(body))}
-function downloadProject(){
- save();const pr=projects[cur],enc=new TextEncoder(),entries=[],used=new Set();
+function downloadProject(idx){
+ save();const pr=projects[idx??cur],enc=new TextEncoder(),entries=[],used=new Set();
  const add=(path,data)=>{let pth=path.replace(/^\/+/,'');
   if(used.has(pth)){const dot=pth.lastIndexOf('.');
    pth=dot>0?pth.slice(0,dot)+'-2'+pth.slice(dot):pth+'-2'}
@@ -828,8 +828,69 @@ document.getElementById('treeSearch').addEventListener('input',e=>{
 ['dragleave','drop'].forEach(ev=>drawer.addEventListener(ev,e=>{
  e.preventDefault();drawer.classList.remove('dragover')}));
 drawer.addEventListener('drop',e=>{if(e.dataTransfer.files.length)addAssetFiles(e.dataTransfer.files)});
+const MIME={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',
+ svg:'image/svg+xml',bmp:'image/bmp',pdf:'application/pdf'};
+async function unzipEntries(buf){
+ const dv=new DataView(buf),bytes=new Uint8Array(buf);
+ let eocd=-1;
+ for(let i=bytes.length-22;i>=Math.max(0,bytes.length-66000);i--)
+  if(dv.getUint32(i,true)===0x06054b50){eocd=i;break}
+ if(eocd<0)throw new Error('not a zip file');
+ const count=dv.getUint16(eocd+10,true);let off=dv.getUint32(eocd+16,true);
+ const out=[];
+ for(let n=0;n<count;n++){
+  if(dv.getUint32(off,true)!==0x02014b50)break;
+  const method=dv.getUint16(off+10,true),csize=dv.getUint32(off+20,true);
+  const nlen=dv.getUint16(off+28,true),elen=dv.getUint16(off+30,true),clen=dv.getUint16(off+32,true);
+  const lho=dv.getUint32(off+42,true);
+  const name=new TextDecoder().decode(bytes.slice(off+46,off+46+nlen));
+  const lnlen=dv.getUint16(lho+26,true),lelen=dv.getUint16(lho+28,true);
+  const start=lho+30+lnlen+lelen;
+  let data=bytes.slice(start,start+csize);
+  if(method===8){
+   const ds=new DecompressionStream('deflate-raw');
+   data=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer())}
+  else if(method!==0)throw new Error('unsupported zip compression');
+  out.push({path:name,data});
+  off+=46+nlen+elen+clen}
+ return out}
+async function importZipProject(file){
+ try{
+  const entries=await unzipEntries(await file.arrayBuffer());
+  const pr={name:file.name.replace(/\.zip$/i,''),tex:'',files:[],folders:[],assets:[],
+   main:'main.tex',curFile:'main.tex'};
+  let mainFound=false,skipped=0;
+  for(const en of entries){
+   const path=en.path.replace(/\\/g,'/').replace(/^\/+/,'');
+   if(!path||path.startsWith('__MACOSX/')||path.endsWith('.DS_Store'))continue;
+   if(path.endsWith('/')){pr.folders.push(path.replace(/\/+$/,''));continue}
+   if(en.data.length>2.5*1024*1024){skipped++;continue}
+   const ext=(path.split('.').pop()||'').toLowerCase();
+   if(['tex','bib','txt','sty','cls'].includes(ext)){
+    const text=new TextDecoder().decode(en.data);
+    if(path==='main.tex'){pr.tex=text;mainFound=true}
+    else pr.files.push({path,tex:text})}
+   else{
+    let bin='';en.data.forEach(b=>bin+=String.fromCharCode(b));
+    pr.assets.push({name:path,data:'data:'+(MIME[ext]||'application/octet-stream')+';base64,'+btoa(bin)})}
+   const parts=path.split('/');
+   for(let i=1;i<parts.length;i++){const f=parts.slice(0,i).join('/');
+    if(!pr.folders.includes(f))pr.folders.push(f)}}
+  if(!mainFound){
+   const first=pr.files.find(f=>/\.tex$/i.test(f.path));
+   if(first){pr.main=first.path;pr.curFile=first.path}
+   else pr.tex='\\documentclass{article}\n\\begin{document}\nImported project\n\\end{document}'}
+  save();projects.push(pr);assetsDirty=true;
+  switchProject(projects.length-1);
+  if(skipped)alert(skipped+' file(s) over 2.5MB were skipped.');
+ }catch(e){alert('Could not open zip: '+e.message)}}
 function addAssetFiles(fileList){
  const files=[...fileList];if(!files.length)return;
+ const zips=files.filter(f=>/\.zip$/i.test(f.name));
+ zips.forEach(f=>importZipProject(f));
+ const rest=files.filter(f=>!/\.zip$/i.test(f.name));
+ if(!rest.length)return;
+ files.length=0;files.push(...rest);
  projects[cur].assets=projects[cur].assets||[];let done=0;
  files.forEach(f=>{
   if(f.size>2.5*1024*1024){alert(f.name+' is over 2.5MB — skipped.');done++;return}
