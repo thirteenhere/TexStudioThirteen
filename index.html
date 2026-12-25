@@ -176,7 +176,7 @@ dialog h3{margin:0 0 12px}
  <section class="pane">
   <div class="bar"><b>Preview</b><span style="font-size:12px;color:var(--mut);font-weight:700">live · auto-compiles as you type</span>
   <div class="sp" style="flex:1"></div>
-  <button class="chip" id="btnCompile" style="display:none">▶ Compile</button>
+  <button class="chip" id="btnCompile">▶ Compile PDF</button>
   <button class="chip" id="btnAuto" title="Toggle auto-compile">⚡ Auto-compile: On</button>
   <button class="chip" id="zoomOut">A−</button><button class="chip" id="zoomIn">A+</button></div>
   <div id="preview"></div>
@@ -375,7 +375,7 @@ try{const sa=JSON.parse(localStorage.getItem('texstudio-assets')||'[]');
  projects.forEach((p,i)=>{if(sa[i])p.assets=sa[i]})}catch(e){}
 projects.forEach(pr=>{pr.files=pr.files||[];pr.folders=pr.folders||[];
  pr.main=pr.main||'main.tex';pr.curFile=pr.curFile||'main.tex';pr.assets=pr.assets||[]});
-let cur=0,zoom=16.5,autoCompile=localStorage.getItem('texstudio-autocompile')!=='0';
+let cur=0,zoom=16.5,autoCompile=localStorage.getItem('texstudio-autocompile')==='1';
 const code=document.getElementById('code'),preview=document.getElementById('preview'),
  lines=document.getElementById('lines'),tabs=document.getElementById('tabs'),
  drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
@@ -589,7 +589,9 @@ function update(){
  clearTimeout(compileTimer);
  if(autoCompile)compileTimer=setTimeout(()=>{if(window.katex)compile()},code.value.length>20000?1500:320);
 }
-function updateNow(){update();if(window.katex)setTimeout(compile,30)}
+function updateNow(){update();
+ if(autoCompile&&window.katex)setTimeout(compile,30);
+ else if(!lastPdfBlob)preview.innerHTML='<p style="color:#888;text-align:center;padding:40px">Tap ▶ Compile PDF for the exact preview.</p>'}
 function insert(text){
  const s=code.selectionStart,e=code.selectionEnd;
  code.setRangeText(text,s,e,'end');
@@ -893,27 +895,53 @@ async function restoreFromDrive(){
 document.getElementById('btnDrive').addEventListener('click',backupToDrive);
 document.getElementById('btnDriveRestore').addEventListener('click',restoreFromDrive);
 
+let lastPdfBlob=null,pdfZoom=1.6;
+async function fetchPdfBlob(){
+ const pr=projects[cur];save();
+ const fd=new FormData();fd.append('compiler','pdflatex');
+ fd.append('resources[]',new Blob([compileSource()],{type:'text/x-tex'}),
+  (pr.main||'main.tex').split('/').pop());
+ for(const a of pr.assets||[]){
+  fd.append('resources[]',await(await fetch(a.data)).blob(),a.name.split('/').pop())}
+ const res=await fetch('https://latex.ytotech.com/builds/sync',{method:'POST',body:fd});
+ if(!res.ok){let log='';try{log=(await res.json()).logs||''}catch(e){}
+  const errs=log.split('\n').filter(l=>l.startsWith('!')).slice(0,5).join('\n');
+  throw new Error(errs||'LaTeX compile failed — check your code.')}
+ return await res.blob()}
 async function compilePdf(){
- const btn=document.getElementById('btnPdf'),pr=projects[cur];
- save();btn.disabled=true;const label=btn.textContent;btn.textContent='⏳ Compiling…';
+ const btn=document.getElementById('btnPdf');
+ btn.disabled=true;const label=btn.textContent;btn.textContent='⏳ Compiling…';
  try{
-  const fd=new FormData();fd.append('compiler','pdflatex');
-  const mainName=(pr.main||'main.tex').split('/').pop();
-  fd.append('resources[]',new Blob([compileSource()],{type:'text/x-tex'}),mainName);
-  for(const a of pr.assets||[]){
-   const blob=await(await fetch(a.data)).blob();
-   fd.append('resources[]',blob,a.name.split('/').pop())}
-  const res=await fetch('https://latex.ytotech.com/builds/sync',{method:'POST',body:fd});
-  if(!res.ok){let log='';try{log=(await res.json()).logs||''}catch(e){}
-   const errs=log.split('\n').filter(l=>l.startsWith('!')).slice(0,5).join('\n');
-   alert('LaTeX compile failed.\n'+(errs||'Check your code for errors.'));return}
-  const pdf=await res.blob();
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(pdf);
-  a.download=pr.name.replace(/[^\w .-]/g,'')+'.pdf';a.click();
+  lastPdfBlob=await fetchPdfBlob();
+  const a=document.createElement('a');a.href=URL.createObjectURL(lastPdfBlob);
+  a.download=projects[cur].name.replace(/[^\w .-]/g,'')+'.pdf';a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),4000);
- }catch(e){alert('Could not reach the LaTeX compiler. Check internet and try again.')}
+ }catch(e){alert(e.message||'Could not reach the LaTeX compiler.')}
  finally{btn.disabled=false;btn.textContent=label}}
+async function compilePreview(){
+ const btn=document.getElementById('btnCompile');
+ btn.disabled=true;btn.textContent='⏳ Compiling…';
+ preview.innerHTML='<p style="color:#888;text-align:center;padding:40px">⏳ Compiling with pdflatex…</p>';
+ try{
+  lastPdfBlob=await fetchPdfBlob();
+  const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc=
+   'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.2.67/build/pdf.worker.min.mjs';
+  const doc=await pdfjs.getDocument({data:await lastPdfBlob.arrayBuffer()}).promise;
+  preview.innerHTML='';
+  const wrap=document.createElement('div');
+  wrap.style.cssText='display:flex;flex-direction:column;gap:14px;align-items:center';
+  preview.appendChild(wrap);
+  for(let n=1;n<=doc.numPages;n++){
+   const page=await doc.getPage(n);
+   const vp=page.getViewport({scale:pdfZoom});
+   const canvas=document.createElement('canvas');
+   canvas.width=vp.width;canvas.height=vp.height;
+   canvas.style.cssText='max-width:100%;height:auto;background:#fff;box-shadow:0 2px 14px rgba(0,0,0,.25);border-radius:4px';
+   wrap.appendChild(canvas);
+   await page.render({canvasContext:canvas.getContext('2d'),viewport:vp}).promise}
+ }catch(e){preview.innerHTML='<p class="err" style="white-space:pre-wrap">'+esc(e.message||'Compile failed')+'</p>'}
+ finally{btn.disabled=false;btn.textContent='▶ Compile PDF'}}
 document.getElementById('btnPdf').addEventListener('click',compilePdf);
 document.getElementById('btnOpen').addEventListener('click',()=>document.getElementById('file').click());
 document.getElementById('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
@@ -1061,12 +1089,12 @@ function renderAutoBtn(){
  b.textContent=autoCompile?'⚡ Auto-compile: On':'⚡ Auto-compile: Off';
  b.style.background=autoCompile?'linear-gradient(135deg,var(--acc),#f97316)':'';
  b.style.color=autoCompile?'#1c1206':'';
- c.style.display=autoCompile?'none':''}
+ c.style.display=''}
 document.getElementById('btnAuto').addEventListener('click',()=>{
  autoCompile=!autoCompile;
  localStorage.setItem('texstudio-autocompile',autoCompile?'1':'0');
  renderAutoBtn();if(autoCompile)compile()});
-document.getElementById('btnCompile').addEventListener('click',()=>compile());
+document.getElementById('btnCompile').addEventListener('click',compilePreview);
 renderAutoBtn();
 code.value=fileContent(projects[cur].curFile||'main.tex',false)??projects[cur].tex;lastSnap=code.value;
 if(new URLSearchParams(location.search).has('demo'))code.value=
