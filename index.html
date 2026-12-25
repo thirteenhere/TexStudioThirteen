@@ -893,7 +893,28 @@ async function restoreFromDrive(){
 document.getElementById('btnDrive').addEventListener('click',backupToDrive);
 document.getElementById('btnDriveRestore').addEventListener('click',restoreFromDrive);
 
-document.getElementById('btnPdf').addEventListener('click',()=>{compile();setTimeout(()=>window.print(),150)});
+async function compilePdf(){
+ const btn=document.getElementById('btnPdf'),pr=projects[cur];
+ save();btn.disabled=true;const label=btn.textContent;btn.textContent='⏳ Compiling…';
+ try{
+  const fd=new FormData();fd.append('compiler','pdflatex');
+  const mainName=(pr.main||'main.tex').split('/').pop();
+  fd.append('resources[]',new Blob([compileSource()],{type:'text/x-tex'}),mainName);
+  for(const a of pr.assets||[]){
+   const blob=await(await fetch(a.data)).blob();
+   fd.append('resources[]',blob,a.name.split('/').pop())}
+  const res=await fetch('https://latex.ytotech.com/builds/sync',{method:'POST',body:fd});
+  if(!res.ok){let log='';try{log=(await res.json()).logs||''}catch(e){}
+   const errs=log.split('\n').filter(l=>l.startsWith('!')).slice(0,5).join('\n');
+   alert('LaTeX compile failed.\n'+(errs||'Check your code for errors.'));return}
+  const pdf=await res.blob();
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(pdf);
+  a.download=pr.name.replace(/[^\w .-]/g,'')+'.pdf';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+ }catch(e){alert('Could not reach the LaTeX compiler. Check internet and try again.')}
+ finally{btn.disabled=false;btn.textContent=label}}
+document.getElementById('btnPdf').addEventListener('click',compilePdf);
 document.getElementById('btnOpen').addEventListener('click',()=>document.getElementById('file').click());
 document.getElementById('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
  f.text().then(t=>{save();projects.push({name:f.name.replace(/\.tex$/,''),tex:t});
