@@ -382,7 +382,7 @@ const code=document.getElementById('code'),preview=document.getElementById('prev
  lines=document.getElementById('lines'),tabs=document.getElementById('tabs'),
  drawer=document.getElementById('drawer'),fileList=document.getElementById('fileList');
 let assetsDirty=true;
-function save(){const pr=projects[cur];
+function save(){localStorage.setItem('texstudio-cur',cur);const pr=projects[cur];
  if(pr.curFile==='main.tex')pr.tex=code.value;
  else{const f=(pr.files||[]).find(x=>x.path===pr.curFile);if(f)f.tex=code.value}
  try{localStorage.setItem('texstudio-projects',JSON.stringify(projects.map(p=>({name:p.name,tex:p.tex,
