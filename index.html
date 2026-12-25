@@ -931,7 +931,7 @@ async function compilePreview(){
   const doc=await pdfjs.getDocument({data:await lastPdfBlob.arrayBuffer()}).promise;
   preview.innerHTML='';
   const wrap=document.createElement('div');
-  wrap.style.cssText='display:flex;flex-direction:column;gap:14px;align-items:center';
+  wrap.style.cssText='display:flex;flex-direction:column;gap:14px;align-items:flex-start;width:max-content;min-width:100%';
   preview.appendChild(wrap);
   for(let n=1;n<=doc.numPages;n++){
    const page=await doc.getPage(n);
